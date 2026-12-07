@@ -7,7 +7,7 @@
 import type { FsHandle, RemoteContext } from '#lib/data/storage/storage-source-manager';
 
 import type { DBSchema } from 'idb';
-import type { ReadingGoal } from '#lib/data/reading-goal';
+import type { ReadingGoal } from '../legacy-reading-goal';
 import type { StorageKey } from '#lib/data/storage/storage-types';
 
 interface Subtitle {

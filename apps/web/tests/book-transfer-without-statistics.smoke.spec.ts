@@ -67,7 +67,8 @@ async function state(page: Page) {
       request.onerror = () => reject(request.error);
     });
     try {
-      const tx = db.transaction(['data', 'bookmark', 'statistic', 'readingGoal']);
+      const stores = Array.from(db.objectStoreNames);
+      const tx = db.transaction(stores);
       const read = <T>(request: IDBRequest<T>) =>
         new Promise<T>((resolve, reject) => {
           request.onsuccess = () => resolve(request.result);
@@ -76,10 +77,14 @@ async function state(page: Page) {
       const [books, bookmarks, statistics, goals] = await Promise.all([
         read(tx.objectStore('data').getAll()),
         read(tx.objectStore('bookmark').getAll()),
-        read(tx.objectStore('statistic').getAll()),
-        read(tx.objectStore('readingGoal').getAll())
+        stores.includes('statistic')
+          ? read(tx.objectStore('statistic').getAll())
+          : Promise.resolve([]),
+        stores.includes('readingGoal')
+          ? read(tx.objectStore('readingGoal').getAll())
+          : Promise.resolve([])
       ]);
-      return { titles: books.map((book) => book.title), bookmarks, statistics, goals };
+      return { titles: books.map((book) => book.title), bookmarks, statistics, goals, stores };
     } finally {
       db.close();
     }
@@ -107,33 +112,9 @@ test('restores legacy book data, filters saved export types, and exports without
     ['bookmark']
   );
 
-  // Dormant history from an existing installation must remain unchanged, but never export.
-  await page.evaluate(async (bookTitle) => {
-    const db = await new Promise<IDBDatabase>((resolve) => {
-      const request = indexedDB.open('books');
-      request.onsuccess = () => resolve(request.result);
-    });
-    try {
-      const tx = db.transaction(['statistic', 'readingGoal'], 'readwrite');
-      tx.objectStore('statistic').put({
-        title: bookTitle,
-        dateKey: '2026-12-07',
-        charactersRead: 10,
-        readingTime: 5
-      });
-      tx.objectStore('readingGoal').put({
-        goalStartDate: '2026-12-07',
-        goalEndDate: '',
-        timeGoal: 60
-      });
-      await new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onabort = () => reject(tx.error);
-      });
-    } finally {
-      db.close();
-    }
-  }, title);
+  for (const retired of ['statistic', 'readingGoal', 'lastModified', 'handle']) {
+    expect(imported.stores).not.toContain(retired);
+  }
   const before = await state(page);
   await page.getByTitle('Enable Book Selection').getByRole('button').click();
   await page.getByRole('button', { name: title, exact: true }).click();

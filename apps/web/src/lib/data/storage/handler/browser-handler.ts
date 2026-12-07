@@ -359,7 +359,7 @@ export class BrowserStorageHandler extends BaseStorageHandler {
     }
 
     const { error, deleted } = await database
-      .deleteData(ids, idToTitle, cancelSignal, true)
+      .deleteData(ids, idToTitle, cancelSignal)
       .catch((catchedError) => ({ error: catchedError.message, deleted: [] }));
 
     for (let index = 0, { length } = deleted; index < length; index += 1) {

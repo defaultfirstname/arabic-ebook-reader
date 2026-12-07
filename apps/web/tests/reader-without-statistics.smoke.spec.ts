@@ -43,18 +43,23 @@ async function readState(page: Page) {
       request.onerror = () => reject(request.error);
     });
     try {
-      const transaction = db.transaction(['statistic', 'bookmark', 'lastModified']);
+      const stores = Array.from(db.objectStoreNames);
+      const transaction = db.transaction(stores);
       const read = <T>(request: IDBRequest<T>) =>
         new Promise<T>((resolve, reject) => {
           request.onsuccess = () => resolve(request.result);
           request.onerror = () => reject(request.error);
         });
       const [statistics, bookmarks, modified] = await Promise.all([
-        read(transaction.objectStore('statistic').getAll()),
+        stores.includes('statistic')
+          ? read(transaction.objectStore('statistic').getAll())
+          : Promise.resolve([]),
         read(transaction.objectStore('bookmark').getAll()),
-        read(transaction.objectStore('lastModified').getAll())
+        stores.includes('lastModified')
+          ? read(transaction.objectStore('lastModified').getAll())
+          : Promise.resolve([])
       ]);
-      return { statistics, bookmarks, modified };
+      return { statistics, bookmarks, modified, stores };
     } finally {
       db.close();
     }
@@ -70,6 +75,8 @@ for (const tracking of [false, true]) {
       page.getByTitle('Click to open Tracker Menu or Double Click to toggle Tracker')
     ).toHaveCount(0);
     const before = await readState(page);
+    expect(before.stores).not.toContain('statistic');
+    expect(before.stores).not.toContain('readingGoal');
     expect(before.statistics).toEqual([]);
     expect(before.modified).toEqual([]);
     await page.getByRole('button', { name: 'Show reader controls', exact: true }).click();

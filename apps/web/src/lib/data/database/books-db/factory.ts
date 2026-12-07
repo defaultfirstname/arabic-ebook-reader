@@ -5,97 +5,64 @@
  */
 
 import { booksSchemaVersion, type default as BooksDb } from './versions/books-db';
-import { openDB } from 'idb';
+import type BooksDbV6 from './versions/v6/books-db-v6';
+import { openDB, type IDBPDatabase } from 'idb';
 import upgradeBooksDbFromV2 from './versions/v2/upgrade';
 
 export function createBooksDb(name = 'books') {
-  return openDB<BooksDb>(name, booksSchemaVersion, {
-    async upgrade(oldDb, oldVersion, newVersion, transaction) {
-      oldDb.createObjectStore('pdfBook', { keyPath: 'id', autoIncrement: true });
-      oldDb.createObjectStore('pdfFile');
-
-      switch (oldVersion) {
-        case 0: {
-          const dataStore = oldDb.createObjectStore('data', {
-            keyPath: 'id',
-            autoIncrement: true
-          });
-          dataStore.createIndex('title', 'title');
-
-          oldDb.createObjectStore('bookmark', {
-            keyPath: 'dataId'
-          });
-
-          oldDb.createObjectStore('lastItem');
-
-          oldDb.createObjectStore('storageSource', {
-            keyPath: 'name'
-          });
-
-          const statisticsStore = oldDb.createObjectStore('statistic', {
-            keyPath: ['title', 'dateKey']
-          });
-
-          statisticsStore.createIndex('dateKey', 'dateKey');
-          statisticsStore.createIndex('completedBook', ['completedBook', 'title']);
-
-          const readingGoalsStore = oldDb.createObjectStore('readingGoal', {
-            keyPath: 'goalStartDate'
-          });
-
-          readingGoalsStore.createIndex('goalEndDate', 'goalEndDate');
-
-          oldDb.createObjectStore('lastModified', {
-            keyPath: ['title', 'dataType']
-          });
-
-          oldDb.createObjectStore('audioBook', { keyPath: 'title' });
-
-          oldDb.createObjectStore('subtitle', { keyPath: 'title' });
-
-          oldDb.createObjectStore('handle', { keyPath: ['title', 'dataType'] });
-
-          break;
+  const database = openDB<BooksDb>(name, booksSchemaVersion, {
+    upgrade(db, oldVersion, newVersion, transaction) {
+      const abortUpgrade = () => {
+        // The open request reports the failure; also consume idb's transaction rejection.
+        void transaction.done.catch(() => {});
+        try {
+          transaction.abort();
+        } catch {
+          /* The transaction may already have aborted. */
         }
-        case 2: {
-          await upgradeBooksDbFromV2(oldDb, oldVersion, newVersion, transaction);
+      };
+      const finishUpgrade = () => {
+        if (oldVersion < 4) db.createObjectStore('storageSource', { keyPath: 'name' });
+        if (oldVersion < 6) {
+          db.createObjectStore('audioBook', { keyPath: 'title' });
+          db.createObjectStore('subtitle', { keyPath: 'title' });
         }
-        // Falls through to add stores introduced after v3.
-        case 3: {
-          oldDb.createObjectStore('storageSource', {
-            keyPath: 'name'
-          });
+        // Version 7 already has PDFs. Recreating these stores would abort its upgrade.
+        if (oldVersion < 7) {
+          db.createObjectStore('pdfBook', { keyPath: 'id', autoIncrement: true });
+          db.createObjectStore('pdfFile');
         }
-        // Falls through to add stores introduced after v4.
-        case 4: {
-          const statisticsStore = oldDb.createObjectStore('statistic', {
-            keyPath: ['title', 'dateKey']
-          });
-
-          statisticsStore.createIndex('dateKey', 'dateKey');
-          statisticsStore.createIndex('completedBook', ['completedBook', 'title']);
-
-          const readingGoalsStore = oldDb.createObjectStore('readingGoal', {
-            keyPath: 'goalStartDate'
-          });
-
-          readingGoalsStore.createIndex('goalEndDate', 'goalEndDate');
-
-          oldDb.createObjectStore('lastModified', {
-            keyPath: ['title', 'dataType']
-          });
+        // Audited: these have no remaining consumers. Connections live in storageSource.
+        const legacy = db as unknown as IDBPDatabase<BooksDbV6>;
+        for (const store of ['statistic', 'readingGoal', 'lastModified', 'handle'] as const) {
+          if (legacy.objectStoreNames.contains(store)) legacy.deleteObjectStore(store);
         }
-        // Falls through to add stores introduced after v5.
-        case 5: {
-          oldDb.createObjectStore('audioBook', { keyPath: 'title' });
-
-          oldDb.createObjectStore('subtitle', { keyPath: 'title' });
-
-          oldDb.createObjectStore('handle', { keyPath: ['title', 'dataType'] });
-
-          break;
+      };
+      if (oldVersion === 2) {
+        // idb does not await upgrade callbacks: explicitly abort on async migration failure.
+        void upgradeBooksDbFromV2(db, oldVersion, newVersion, transaction)
+          .then(finishUpgrade)
+          .catch(abortUpgrade);
+      } else {
+        try {
+          if (oldVersion === 0) {
+            db.createObjectStore('data', { keyPath: 'id', autoIncrement: true }).createIndex(
+              'title',
+              'title'
+            );
+            db.createObjectStore('bookmark', { keyPath: 'dataId' });
+            db.createObjectStore('lastItem');
+          }
+          finishUpgrade();
+        } catch {
+          abortUpgrade();
         }
       }
+    },
+    blocking() {
+      // Let another reader tab upgrade the schema rather than holding it open.
+      void database.then((db) => db.close());
     }
   });
+  return database;
 }

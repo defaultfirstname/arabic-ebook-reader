@@ -442,73 +442,82 @@ test('imports mixed books, saves PDF layout and page, and reopens offline', asyn
   await expect(progress).toHaveText(savedProgress);
 });
 
-test('opens a v6 library and preserves its bookmark and last-opened book', async ({ page }) => {
-  await page.route('**/seed-v6-library', (route) =>
-    route.fulfill({ contentType: 'text/html', body: '<title>Library fixture</title>' })
+for (const version of [6, 7]) {
+  test(
+    'opens a v' + version + ' library and preserves its bookmark and last-opened book',
+    async ({ page }) => {
+      await page.route('**/seed-v6-library', (route) =>
+        route.fulfill({ contentType: 'text/html', body: '<title>Library fixture</title>' })
+      );
+      await page.goto('/seed-v6-library');
+      await page.evaluate(async (version) => {
+        const db = await new Promise<IDBDatabase>((resolve, reject) => {
+          const request = indexedDB.open('books', version);
+          request.onupgradeneeded = () => {
+            const db = request.result;
+            db.createObjectStore('data', { keyPath: 'id', autoIncrement: true }).createIndex(
+              'title',
+              'title'
+            );
+            db.createObjectStore('bookmark', { keyPath: 'dataId' });
+            db.createObjectStore('lastItem');
+            db.createObjectStore('storageSource', { keyPath: 'name' });
+            const statistics = db.createObjectStore('statistic', { keyPath: ['title', 'dateKey'] });
+            statistics.createIndex('dateKey', 'dateKey');
+            statistics.createIndex('completedBook', ['completedBook', 'title']);
+            db.createObjectStore('readingGoal', { keyPath: 'goalStartDate' }).createIndex(
+              'goalEndDate',
+              'goalEndDate'
+            );
+            db.createObjectStore('lastModified', { keyPath: ['title', 'dataType'] });
+            db.createObjectStore('audioBook', { keyPath: 'title' });
+            db.createObjectStore('subtitle', { keyPath: 'title' });
+            db.createObjectStore('handle', { keyPath: ['title', 'dataType'] });
+            if (version === 7) {
+              db.createObjectStore('pdfBook', { keyPath: 'id', autoIncrement: true });
+              db.createObjectStore('pdfFile');
+            }
+          };
+          request.onerror = () => reject(request.error);
+          request.onsuccess = () => resolve(request.result);
+        });
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction(['data', 'bookmark', 'lastItem'], 'readwrite');
+          tx.objectStore('data').put({
+            id: 7,
+            title: 'كتاب قديم',
+            language: 'ar',
+            styleSheet: '',
+            elementHtml: `<div id="section-1">${'<p>كتاب</p>'.repeat(100)}</div>`,
+            blobs: {},
+            hasThumb: false,
+            characters: 400,
+            lastBookModified: 1,
+            lastBookOpen: 1
+          });
+          tx.objectStore('bookmark').put({
+            dataId: 7,
+            exploredCharCount: 40,
+            progress: 0.1,
+            includesArabicCharacters: true,
+            lastBookmarkModified: 2
+          });
+          tx.objectStore('lastItem').put({ dataId: 7 }, 0);
+          tx.oncomplete = () => resolve();
+          tx.onabort = () => reject(tx.error);
+        });
+        db.close();
+      }, version);
+      await page.goto('/');
+      await expect(page).toHaveURL(/\/b\?id=7$/);
+      await expect(page.getByTitle('Click to copy Progress', { exact: true })).toHaveText(
+        /^\s*40\s*\/\s*400\b/
+      );
+      await page.goto('/manage');
+      await expect(page.getByRole('button', { name: 'كتاب قديم', exact: true })).toBeVisible();
+    }
   );
-  await page.goto('/seed-v6-library');
-  await page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('books', 6);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        db.createObjectStore('data', { keyPath: 'id', autoIncrement: true }).createIndex(
-          'title',
-          'title'
-        );
-        db.createObjectStore('bookmark', { keyPath: 'dataId' });
-        db.createObjectStore('lastItem');
-        db.createObjectStore('storageSource', { keyPath: 'name' });
-        const statistics = db.createObjectStore('statistic', { keyPath: ['title', 'dateKey'] });
-        statistics.createIndex('dateKey', 'dateKey');
-        statistics.createIndex('completedBook', ['completedBook', 'title']);
-        db.createObjectStore('readingGoal', { keyPath: 'goalStartDate' }).createIndex(
-          'goalEndDate',
-          'goalEndDate'
-        );
-        db.createObjectStore('lastModified', { keyPath: ['title', 'dataType'] });
-        db.createObjectStore('audioBook', { keyPath: 'title' });
-        db.createObjectStore('subtitle', { keyPath: 'title' });
-        db.createObjectStore('handle', { keyPath: ['title', 'dataType'] });
-      };
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve(request.result);
-    });
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(['data', 'bookmark', 'lastItem'], 'readwrite');
-      tx.objectStore('data').put({
-        id: 7,
-        title: 'كتاب قديم',
-        language: 'ar',
-        styleSheet: '',
-        elementHtml: `<div id="section-1">${'<p>كتاب</p>'.repeat(100)}</div>`,
-        blobs: {},
-        hasThumb: false,
-        characters: 400,
-        lastBookModified: 1,
-        lastBookOpen: 1
-      });
-      tx.objectStore('bookmark').put({
-        dataId: 7,
-        exploredCharCount: 40,
-        progress: 0.1,
-        includesArabicCharacters: true,
-        lastBookmarkModified: 2
-      });
-      tx.objectStore('lastItem').put({ dataId: 7 }, 0);
-      tx.oncomplete = () => resolve();
-      tx.onabort = () => reject(tx.error);
-    });
-    db.close();
-  });
-  await page.goto('/');
-  await expect(page).toHaveURL(/\/b\?id=7$/);
-  await expect(page.getByTitle('Click to copy Progress', { exact: true })).toHaveText(
-    /^\s*40\s*\/\s*400\b/
-  );
-  await page.goto('/manage');
-  await expect(page.getByRole('button', { name: 'كتاب قديم', exact: true })).toBeVisible();
-});
+}
 
 test('accepts a dropped PDF and reports an invalid PDF without saving it', async ({ page }) => {
   await page.goto('/manage');

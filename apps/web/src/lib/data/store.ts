@@ -9,22 +9,10 @@ import {
   ReaderImageGalleryAvailableKeybind,
   type ReaderImageGalleryKeybindMap
 } from '#lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery';
-import {
-  ReadingGoalFrequency,
-  TrackerAutoPause,
-  TrackerSkipThresholdAction,
-  HeatmapDataAggregration,
-  StatisticsRangeTemplate,
-  StatisticsTab,
-  type BookStatistic,
-  StatisticsReadingDataAggregationMode
-} from '#lib/data/legacy-statistics';
 import { BlurMode } from '#lib/data/blur-mode';
 import { LocalFont, type UserFont } from '#lib/data/fonts';
-import type { ReadingGoal } from '#lib/data/reading-goal';
 import { SortDirection, type SortOption } from '#lib/data/sort-types';
 import {
-  InternalStorageSources,
   getSupportedStorageDataTypes,
   StorageDataType,
   StorageKey,
@@ -49,10 +37,12 @@ import {
 import type { TextMarginMode } from './text-margin-mode';
 import type { ThemeOption } from './theme-option';
 import { ViewMode } from './view-mode';
-import { writableSetLocalStorageSubject } from './internal/writable-set-local-storage-subject';
 import { writableStorageSubject } from './internal/writable-storage-subject';
 import { writableStringLocalStorageSubject } from './internal/writable-string-local-storage-subject';
 import { localStorage } from './window/local-storage';
+import { clearLegacyTrackingSettings } from './database/books-db/clear-legacy-tracking-settings';
+
+clearLegacyTrackingSettings(localStorage);
 
 type AppAppearance = 'dark' | 'light';
 export const appAppearance$ = writableStorageSubject<AppAppearance>(
@@ -144,11 +134,6 @@ export const autoPositionOnResize$ = writableBooleanLocalStorageSubject()(
 
 export const avoidPageBreak$ = writableBooleanLocalStorageSubject()('avoidPageBreak', false);
 
-export const pauseTrackerOnCustomPointChange$ = writableBooleanLocalStorageSubject()(
-  'pauseTrackerOnCustomPointChange',
-  true
-);
-
 export const customReadingPointEnabled$ = writableBooleanLocalStorageSubject()(
   'customReadingPointEnabled',
   false
@@ -226,76 +211,6 @@ export const fsStorageSource$ = writableStringLocalStorageSubject()('fsStorageSo
 
 export const syncTarget$ = writableStringLocalStorageSubject()('syncTarget', '');
 
-export const keepLocalStatisticsOnDeletion$ = writableBooleanLocalStorageSubject()(
-  'keepLocalStatisticsOnDeletion',
-  true
-);
-
-export const overwriteBookCompletion$ = writableBooleanLocalStorageSubject()(
-  'overwriteBookCompletion',
-  false
-);
-
-export const startDayHoursForTracker$ = writableNumberLocalStorageSubject()(
-  'startDayHoursForTracker',
-  0
-);
-
-export const statisticsEnabled$ = writableBooleanLocalStorageSubject()('statisticsEnabled', false);
-
-export const trackerAutoPause$ = writableStringLocalStorageSubject<TrackerAutoPause>()(
-  'trackerAutoPause',
-  TrackerAutoPause.MODERATE
-);
-
-export const openTrackerOnCompletion$ = writableBooleanLocalStorageSubject()(
-  'openTrackerOnCompletion',
-  true
-);
-
-export const addCharactersOnCompletion$ = writableBooleanLocalStorageSubject()(
-  'addCharactersOnCompletion',
-  false
-);
-
-export const trackerAutostartTime$ = writableNumberLocalStorageSubject()('trackerAutoStartTime', 0);
-
-export const trackerIdleTime$ = writableNumberLocalStorageSubject()('trackerIdleTime', 0);
-
-export const trackerForwardSkipThreshold$ = writableNumberLocalStorageSubject()(
-  'trackerForwardSkipThreshold',
-  2700
-);
-
-export const trackerBackwardSkipThreshold$ = writableNumberLocalStorageSubject()(
-  'trackerBackwardSkipThreshold',
-  2700
-);
-
-export const trackerSkipThresholdAction$ =
-  writableStringLocalStorageSubject<TrackerSkipThresholdAction>()(
-    'trackerSkipThresholdAction',
-    TrackerSkipThresholdAction.IGNORE
-  );
-
-export const trackerPopupDetection$ = writableBooleanLocalStorageSubject()(
-  'trackerPopupDetection',
-  false
-);
-
-export const adjustStatisticsAfterIdleTime$ = writableBooleanLocalStorageSubject()(
-  'adjustStatisticsAfterIdleTime',
-  true
-);
-
-export const readingGoal$ = writableObjectLocalStorageSubject<ReadingGoal>()('readingGoal', {
-  timeGoal: 0,
-  characterGoal: 0,
-  goalFrequency: ReadingGoalFrequency.DAILY,
-  goalStartDate: '',
-  lastGoalModified: Date.now()
-});
-
 export const lastExportedTarget$ = writableStringLocalStorageSubject<StorageKey>()(
   'lastExportedTarget',
   StorageKey.BACKUP
@@ -308,107 +223,6 @@ export const lastExportedTypes$ = writableArrayLocalStorageSubject<StorageDataTy
 
 // Drop retired data types from saved selections before any export dialog uses them.
 lastExportedTypes$.next(getSupportedStorageDataTypes(lastExportedTypes$.getValue()));
-
-export const lastBlurredTrackerItems$ = writableSetLocalStorageSubject<string>()(
-  'lastBlurredTrackerItems',
-  new Set<string>()
-);
-
-export const lastSyncedSettingsSource$ = writableStringLocalStorageSubject()(
-  'lastSyncedSettingsSource',
-  InternalStorageSources.INTERNAL_BROWSER
-);
-
-export const lastSyncedSettingsTarget$ = writableStringLocalStorageSubject()(
-  'lastSyncedSettingsTarget',
-  InternalStorageSources.INTERNAL_ZIP
-);
-
-export const lastReadingGoalsModified$ = writableNumberLocalStorageSubject()(
-  'lastReadingGoalsModified',
-  0
-);
-
-export const lastStatisticsTab$ = writableStringLocalStorageSubject<StatisticsTab>()(
-  'lastStatisticsTab',
-  StatisticsTab.OVERVIEW
-);
-
-export const lastStatisticsRangeTemplate$ =
-  writableStringLocalStorageSubject<StatisticsRangeTemplate>()(
-    'lastStatisticsRangeTemplate',
-    StatisticsRangeTemplate.TODAY
-  );
-
-export const lastStatisticsStartDate$ = writableStringLocalStorageSubject()(
-  'lastStatisticsStartDate',
-  ''
-);
-
-export const lastStatisticsEndDate$ = writableStringLocalStorageSubject()(
-  'lastStatisticsEndDate',
-  ''
-);
-
-export const lastStartDayOfWeek$ = writableNumberLocalStorageSubject()('lastStartDayOfWeek', 1);
-
-export const lastReadingTimeDataSource$ = writableStringLocalStorageSubject<keyof BookStatistic>()(
-  'lastReadingTimeDataSource',
-  'readingTime'
-);
-
-export const lastCharactersDataSource$ = writableStringLocalStorageSubject<keyof BookStatistic>()(
-  'lastCharactersDataSource',
-  'charactersRead'
-);
-
-export const lastReadingSpeedDataSource$ = writableStringLocalStorageSubject<keyof BookStatistic>()(
-  'lastReadingSpeedDataSource',
-  'lastReadingSpeed'
-);
-
-export const lastPrimaryReadingDataAggregationMode$ =
-  writableStringLocalStorageSubject<StatisticsReadingDataAggregationMode>()(
-    'lastPrimaryReadingDataAggregationMode',
-    StatisticsReadingDataAggregationMode.NONE
-  );
-
-export const confirmStatisticsDeletion$ = writableBooleanLocalStorageSubject()(
-  'confirmStatisticsDeletion',
-  true
-);
-
-export const lastStatisticsFilterDateRangeOnly$ = writableBooleanLocalStorageSubject()(
-  'lastStatisticsFilterDateRangeOnly',
-  false
-);
-
-export const lastStatisticsFilterShowSelectedTitlesOnly$ = writableBooleanLocalStorageSubject()(
-  'lastStatisticsFilterShowSelectedTitlesOnly',
-  false
-);
-
-export const lastReadingDataHeatmapAggregationMode$ =
-  writableStringLocalStorageSubject<HeatmapDataAggregration>()(
-    'lastReadingDataHeatmapAggregationMode',
-    HeatmapDataAggregration.ALL_TIME
-  );
-
-export const lastReadingGoalsHeatmapAggregationMode$ =
-  writableStringLocalStorageSubject<HeatmapDataAggregration>()(
-    'lastReadingGoalsHeatmapAggregationMode',
-    HeatmapDataAggregration.ALL_TIME
-  );
-
-export const lastStatisticsSummarySortProperty$ = writableStringLocalStorageSubject<
-  keyof BookStatistic
->()('lastStatisticsSummarySortProperty', 'readingTime');
-
-export const lastStatisticsSummarySortDirection$ =
-  writableStringLocalStorageSubject<SortDirection>()(
-    'lastStatisticsSummarySortDirection',
-    SortDirection.DESC
-  );
 
 export const fileCountData$ = writableSubject<Record<string, number> | undefined>(undefined);
 
