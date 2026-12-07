@@ -69,11 +69,9 @@
     confirmClose$,
     horizontalCustomReadingPosition$,
     customReadingPointEnabled$,
-    statisticsMergeMode$,
     isOnline$,
     manualBookmark$,
     customThemes$,
-    readingGoalsMergeMode$,
     hideSpoilerImageMode$,
     showCharacterCounter$,
     showPercentage$
@@ -206,9 +204,7 @@
           undefined,
           true,
           $cacheStorageData$,
-          $replicationSaveBehavior$,
-          $statisticsMergeMode$,
-          $readingGoalsMergeMode$
+          $replicationSaveBehavior$
         );
 
         localStorageHandler.startContext({ id, title: '' });
@@ -264,8 +260,6 @@
           window,
           true,
           $replicationSaveBehavior$,
-          $statisticsMergeMode$,
-          $readingGoalsMergeMode$,
           $cacheStorageData$,
           false,
           bookData.storageSource || $syncTarget$
@@ -601,9 +595,7 @@
         storageSourceName,
         true,
         $cacheStorageData$,
-        $replicationSaveBehavior$,
-        $statisticsMergeMode$,
-        $readingGoalsMergeMode$
+        $replicationSaveBehavior$
       );
     }
     if (storageSourceName === StorageSourceDefault.ONEDRIVE_DEFAULT) {
@@ -628,9 +620,7 @@
         storageSourceName,
         true,
         $cacheStorageData$,
-        $replicationSaveBehavior$,
-        $statisticsMergeMode$,
-        $readingGoalsMergeMode$
+        $replicationSaveBehavior$
       );
     }
     if (storageSourceName) {
@@ -659,9 +649,7 @@
           storageSourceName,
           true,
           $cacheStorageData$,
-          $replicationSaveBehavior$,
-          $statisticsMergeMode$,
-          $readingGoalsMergeMode$
+          $replicationSaveBehavior$
         );
       }
       if (throwIfNotFound) {
@@ -754,13 +742,7 @@
         localStorageHandler,
         false,
         [context],
-        [
-          StorageDataType.PROGRESS,
-          StorageDataType.STATISTICS,
-          StorageDataType.READING_GOALS,
-          StorageDataType.AUDIOBOOK,
-          StorageDataType.SUBTITLE
-        ]
+        [StorageDataType.PROGRESS, StorageDataType.AUDIOBOOK, StorageDataType.SUBTITLE]
       );
 
       if (error) {
@@ -898,8 +880,6 @@
       window,
       false,
       $replicationSaveBehavior$,
-      $statisticsMergeMode$,
-      $readingGoalsMergeMode$,
       $cacheStorageData$,
       !isSilent,
       currentHandlerStorageSource
@@ -923,8 +903,6 @@
       window,
       true,
       $replicationSaveBehavior$,
-      $statisticsMergeMode$,
-      $readingGoalsMergeMode$,
       $cacheStorageData$,
       false,
       currentHandlerStorageSource

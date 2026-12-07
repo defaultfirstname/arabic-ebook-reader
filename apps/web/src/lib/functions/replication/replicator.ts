@@ -7,7 +7,11 @@
 import { BackupStorageHandler } from '#lib/data/storage/handler/backup-handler';
 import { BaseStorageHandler, FilePrefix } from '#lib/data/storage/handler/base-handler';
 import { storage } from '#lib/data/window/navigator/storage';
-import { StorageDataType, StorageKey } from '#lib/data/storage/storage-types';
+import {
+  getSupportedStorageDataTypes,
+  StorageDataType,
+  StorageKey
+} from '#lib/data/storage/storage-types';
 import { database, requestPersistentStorage$ } from '#lib/data/store';
 import { loadImportedBook } from '#lib/functions/file-loaders/load-imported-book';
 import { handleErrorDuringReplication } from '#lib/functions/replication/error-handler';
@@ -145,8 +149,6 @@ export async function importBackup(
       [
         StorageDataType.DATA,
         StorageDataType.PROGRESS,
-        StorageDataType.STATISTICS,
-        StorageDataType.READING_GOALS,
         StorageDataType.AUDIOBOOK,
         StorageDataType.SUBTITLE
       ],
@@ -169,23 +171,15 @@ export async function replicateData(
   cancelSignal?: AbortSignal,
   pdfIds: number[] = []
 ) {
-  const bookOperationsLength = dataToReplicate.filter(
-    (entry) => entry !== StorageDataType.READING_GOALS
-  ).length;
-  const otherOperationsLength = dataToReplicate.length - bookOperationsLength;
+  const supportedTypes = getSupportedStorageDataTypes(dataToReplicate);
+  const bookOperationsLength = supportedTypes.length;
   // recent check -> source retrieval -> target storage per data type + retrieve and store cover
   const progressBaseForBookOperations = bookOperationsLength ? bookOperationsLength * 4 + 2 : 0;
-  const progressBaseForOtherOperations = otherOperationsLength * 4;
-  const maxProgress =
-    progressBaseForBookOperations * contexts.length +
-    progressBaseForOtherOperations +
-    pdfIds.length;
-  const processBookData = dataToReplicate.includes(StorageDataType.DATA);
-  const processProgressData = dataToReplicate.includes(StorageDataType.PROGRESS);
-  const processStatistics = dataToReplicate.includes(StorageDataType.STATISTICS);
-  const processReadingGoals = dataToReplicate.includes(StorageDataType.READING_GOALS);
-  const processAudioBook = dataToReplicate.includes(StorageDataType.AUDIOBOOK);
-  const processSubtitleData = dataToReplicate.includes(StorageDataType.SUBTITLE);
+  const maxProgress = progressBaseForBookOperations * contexts.length + pdfIds.length;
+  const processBookData = supportedTypes.includes(StorageDataType.DATA);
+  const processProgressData = supportedTypes.includes(StorageDataType.PROGRESS);
+  const processAudioBook = supportedTypes.includes(StorageDataType.AUDIOBOOK);
+  const processSubtitleData = supportedTypes.includes(StorageDataType.SUBTITLE);
   const replicationLimiter = pLimit(1);
   const replicationTasks: Promise<void>[] = [];
 
@@ -202,7 +196,7 @@ export async function replicateData(
     }
   });
 
-  contexts.forEach((context) =>
+  (bookOperationsLength ? contexts : []).forEach((context) =>
     replicationTasks.push(
       replicationLimiter(async () => {
         try {
@@ -255,29 +249,6 @@ export async function replicateData(
               }
 
               checkCancelAndProgress(cancelSignal, !dataProcessed, !progressData);
-            }
-          }
-
-          if (processStatistics) {
-            if (
-              await targetHandler.areStatisticsPresentAndUpToDate(
-                await sourceHandler.getFilenameForRecentCheck('statistics_')
-              )
-            ) {
-              checkCancelAndProgress(cancelSignal, !dataProcessed, true);
-              checkCancelAndProgress(cancelSignal, !dataProcessed, true);
-            } else {
-              const { statistics, lastStatisticModified } = await sourceHandler.getStatistics();
-
-              checkCancelAndProgress(cancelSignal, !dataProcessed);
-
-              if (statistics) {
-                await targetHandler.saveStatistics(statistics, lastStatisticModified);
-
-                dataProcessed = true;
-              }
-
-              checkCancelAndProgress(cancelSignal, !dataProcessed, !statistics);
             }
           }
 
@@ -360,44 +331,6 @@ export async function replicateData(
       })
     )
   );
-
-  if (processReadingGoals) {
-    replicationTasks.push(
-      replicationLimiter(async () => {
-        try {
-          if (
-            await targetHandler.areReadingGoalsPresentAndUpToDate(
-              await sourceHandler.getFilenameForRecentCheck(
-                BaseStorageHandler.readingGoalsFilePrefix
-              )
-            )
-          ) {
-            checkCancelAndProgress(cancelSignal, true, true);
-            checkCancelAndProgress(cancelSignal, true, true);
-          } else {
-            const { readingGoals, lastGoalModified } = await sourceHandler.getReadingGoals();
-
-            checkCancelAndProgress(cancelSignal);
-
-            if (readingGoals) {
-              await targetHandler.saveReadingGoals(readingGoals, lastGoalModified);
-            }
-
-            checkCancelAndProgress(cancelSignal, false, !readingGoals);
-          }
-
-          processed += 1;
-        } catch (error) {
-          errorMessage = handleErrorDuringReplication(
-            error,
-            `Error Processing Reading Goals: `,
-            [replicationLimiter],
-            progressBaseForOtherOperations
-          );
-        }
-      })
-    );
-  }
 
   await Promise.all(replicationTasks).catch(() => {});
 

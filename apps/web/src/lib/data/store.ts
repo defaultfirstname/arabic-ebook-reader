@@ -21,11 +21,11 @@ import {
 } from '#lib/data/legacy-statistics';
 import { BlurMode } from '#lib/data/blur-mode';
 import { LocalFont, type UserFont } from '#lib/data/fonts';
-import { MergeMode } from '#lib/data/merge-mode';
 import type { ReadingGoal } from '#lib/data/reading-goal';
 import { SortDirection, type SortOption } from '#lib/data/sort-types';
 import {
   InternalStorageSources,
+  getSupportedStorageDataTypes,
   StorageDataType,
   StorageKey,
   StorageSourceDefault
@@ -243,16 +243,6 @@ export const startDayHoursForTracker$ = writableNumberLocalStorageSubject()(
 
 export const statisticsEnabled$ = writableBooleanLocalStorageSubject()('statisticsEnabled', false);
 
-export const statisticsMergeMode$ = writableStringLocalStorageSubject<MergeMode>()(
-  'statisticsMergeMode',
-  MergeMode.MERGE
-);
-
-export const readingGoalsMergeMode$ = writableStringLocalStorageSubject<MergeMode>()(
-  'readingGoalsMergeMode',
-  MergeMode.MERGE
-);
-
 export const trackerAutoPause$ = writableStringLocalStorageSubject<TrackerAutoPause>()(
   'trackerAutoPause',
   TrackerAutoPause.MODERATE
@@ -313,8 +303,11 @@ export const lastExportedTarget$ = writableStringLocalStorageSubject<StorageKey>
 
 export const lastExportedTypes$ = writableArrayLocalStorageSubject<StorageDataType>()(
   'lastExportedTypes',
-  [StorageDataType.PROGRESS, StorageDataType.STATISTICS]
+  [StorageDataType.PROGRESS]
 );
+
+// Drop retired data types from saved selections before any export dialog uses them.
+lastExportedTypes$.next(getSupportedStorageDataTypes(lastExportedTypes$.getValue()));
 
 export const lastBlurredTrackerItems$ = writableSetLocalStorageSubject<string>()(
   'lastBlurredTrackerItems',

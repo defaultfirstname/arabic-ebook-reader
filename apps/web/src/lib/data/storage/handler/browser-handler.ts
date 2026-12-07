@@ -9,29 +9,17 @@ import type {
   BooksDbAudioBook,
   BooksDbBookData,
   BooksDbBookmarkData,
-  BooksDbReadingGoal,
-  BooksDbStatistic,
   BooksDbSubtitleData
 } from '#lib/data/database/books-db/versions/books-db';
-import { database, lastReadingGoalsModified$ } from '#lib/data/store';
+import { database } from '#lib/data/store';
 
-import type { MergeMode } from '#lib/data/merge-mode';
 import { ReplicationSaveBehavior } from '#lib/functions/replication/replication-options';
-import { StorageDataType } from '#lib/data/storage/storage-types';
 
 export class BrowserStorageHandler extends BaseStorageHandler {
-  updateSettings(
-    window: Window,
-    isForBrowser: boolean,
-    saveBehavior: ReplicationSaveBehavior,
-    statisticsMergeMode: MergeMode,
-    readingGoalsMergeMode: MergeMode
-  ) {
+  updateSettings(window: Window, isForBrowser: boolean, saveBehavior: ReplicationSaveBehavior) {
     this.window = window;
     this.isForBrowser = isForBrowser;
     this.saveBehavior = saveBehavior;
-    this.statisticsMergeMode = statisticsMergeMode;
-    this.readingGoalsMergeMode = readingGoalsMergeMode;
   }
 
   async getBookList() {
@@ -126,21 +114,6 @@ export class BrowserStorageHandler extends BaseStorageHandler {
       const progress = await this.getProgress();
 
       fileName = progress ? BaseStorageHandler.getProgressFileName(progress) : undefined;
-    } else if (fileIdentifier === 'statistics_') {
-      const lastStatisticModifed = await database.getLastModifiedForType(
-        this.currentContext.title,
-        StorageDataType.STATISTICS
-      );
-
-      fileName = lastStatisticModifed
-        ? BaseStorageHandler.getStatisticsFileName([], lastStatisticModifed)
-        : undefined;
-    } else if (fileIdentifier === BaseStorageHandler.readingGoalsFilePrefix) {
-      const lastGoalModified = lastReadingGoalsModified$.getValue();
-
-      fileName = lastGoalModified
-        ? BaseStorageHandler.getReadingGoalsFileName(lastGoalModified)
-        : undefined;
     } else if (fileIdentifier === FilePrefix.AUDIO_BOOK) {
       const audioBook = await this.getAudioBook();
 
@@ -205,30 +178,6 @@ export class BrowserStorageHandler extends BaseStorageHandler {
     );
   }
 
-  async areStatisticsPresentAndUpToDate(referenceFilename: string | undefined) {
-    if (!referenceFilename) {
-      BaseStorageHandler.reportProgress();
-      return false;
-    }
-
-    const existingLastModified = await database.getLastModifiedForType(
-      this.currentContext.title,
-      StorageDataType.STATISTICS
-    );
-    const fileName = existingLastModified
-      ? BaseStorageHandler.getStatisticsFileName([], existingLastModified)
-      : undefined;
-
-    BaseStorageHandler.reportProgress();
-
-    return BaseStorageHandler.checkIsPresentAndUpToDate(
-      BaseStorageHandler.getStatisticsMetadata,
-      'lastStatisticModified',
-      referenceFilename,
-      fileName
-    );
-  }
-
   async isAudioBookPresentAndUpToDate(referenceFilename: string | undefined) {
     if (!referenceFilename) {
       BaseStorageHandler.reportProgress();
@@ -286,23 +235,6 @@ export class BrowserStorageHandler extends BaseStorageHandler {
     const progress = dataId ? await database.getBookmark(dataId) : undefined;
 
     return progress;
-  }
-
-  async getStatistics() {
-    const statistics = await database.getStatisticsForBook(this.currentContext.title);
-
-    BaseStorageHandler.reportProgress(0.5);
-
-    const lastStatisticModified = await database.getLastModifiedForType(
-      this.currentContext.title,
-      StorageDataType.STATISTICS
-    );
-
-    if (!lastStatisticModified) {
-      return { statistics: undefined, lastStatisticModified: 0 };
-    }
-
-    return { statistics, lastStatisticModified };
   }
 
   async getCover() {
@@ -384,29 +316,6 @@ export class BrowserStorageHandler extends BaseStorageHandler {
     }
   }
 
-  async saveStatistics(data: BooksDbStatistic[], lastStatisticModified: number) {
-    await database.storeStatistics(
-      this.currentContext.title,
-      data,
-      this.saveBehavior,
-      this.statisticsMergeMode,
-      lastStatisticModified
-    );
-
-    BaseStorageHandler.reportProgress();
-  }
-
-  async saveReadingGoals(data: BooksDbReadingGoal[], lastGoalModified: number) {
-    await database.storeReadingGoals(
-      data,
-      this.saveBehavior,
-      this.readingGoalsMergeMode,
-      lastGoalModified
-    );
-
-    BaseStorageHandler.reportProgress();
-  }
-
   saveCover(data: Blob | undefined) {
     if (data instanceof Blob && this.titleToBookCard.has(this.currentContext.title)) {
       this.addBookCard(this.currentContext.title, { imagePath: data });
@@ -414,42 +323,6 @@ export class BrowserStorageHandler extends BaseStorageHandler {
 
     BaseStorageHandler.reportProgress();
     return Promise.resolve();
-  }
-
-  areReadingGoalsPresentAndUpToDate(referenceFilename: string | undefined) {
-    if (!referenceFilename) {
-      BaseStorageHandler.reportProgress();
-      return Promise.resolve(false);
-    }
-
-    const existingLastModified = lastReadingGoalsModified$.getValue();
-    const fileName = existingLastModified
-      ? BaseStorageHandler.getReadingGoalsFileName(existingLastModified)
-      : undefined;
-
-    BaseStorageHandler.reportProgress();
-
-    return Promise.resolve(
-      BaseStorageHandler.checkIsPresentAndUpToDate(
-        BaseStorageHandler.getReadingGoalsMetadata,
-        'lastGoalModified',
-        referenceFilename,
-        fileName
-      )
-    );
-  }
-
-  async getReadingGoals() {
-    const readingGoals = await database.getReadingGoals();
-    const lastGoalModified = lastReadingGoalsModified$.getValue();
-
-    BaseStorageHandler.reportProgress();
-
-    if (!lastGoalModified) {
-      return { readingGoals: undefined, lastGoalModified: 0 };
-    }
-
-    return { readingGoals, lastGoalModified };
   }
 
   async saveAudioBook(data: BooksDbAudioBook | File) {
@@ -472,11 +345,7 @@ export class BrowserStorageHandler extends BaseStorageHandler {
     await database.putSubtitleData(data);
   }
 
-  async deleteBookData(
-    booksToDelete: string[],
-    cancelSignal: AbortSignal,
-    keepLocalStatistics: boolean
-  ) {
+  async deleteBookData(booksToDelete: string[], cancelSignal: AbortSignal) {
     const ids: number[] = [];
     const idToTitle = new Map<number, string>();
 
@@ -490,7 +359,7 @@ export class BrowserStorageHandler extends BaseStorageHandler {
     }
 
     const { error, deleted } = await database
-      .deleteData(ids, idToTitle, cancelSignal, keepLocalStatistics)
+      .deleteData(ids, idToTitle, cancelSignal, true)
       .catch((catchedError) => ({ error: catchedError.message, deleted: [] }));
 
     for (let index = 0, { length } = deleted; index < length; index += 1) {

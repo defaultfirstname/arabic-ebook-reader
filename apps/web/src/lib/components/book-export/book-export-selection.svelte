@@ -64,22 +64,12 @@
   <div>
     <input
       type="checkbox"
-      id="bookstatistic"
-      name="statistic"
-      value="statistic"
-      bind:group={dataToReplicate}
-    />
-    <label for="bookstatistic">Statistics</label>
-  </div>
-  <div>
-    <input
-      type="checkbox"
       id="audioBook"
       name="audioBook"
       value="audioBook"
       bind:group={dataToReplicate}
     />
-    <label for="bookstatistic">Audiobook</label>
+    <label for="audioBook">Audiobook</label>
   </div>
   <div>
     <input
@@ -89,6 +79,6 @@
       value="subtitle"
       bind:group={dataToReplicate}
     />
-    <label for="bookstatistic">Subtitles</label>
+    <label for="subtitle">Subtitles</label>
   </div>
 </div>

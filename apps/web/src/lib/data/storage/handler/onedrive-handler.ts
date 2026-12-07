@@ -8,7 +8,7 @@ import type { BookCardProps } from '#lib/components/book-card/book-card-props';
 import { oneDriveTokenEndpoint } from '#lib/data/env';
 import { ApiStorageHandler } from '#lib/data/storage/handler/api-handler';
 import { BaseStorageHandler, type ExternalFile } from '#lib/data/storage/handler/base-handler';
-import { StorageKey } from '#lib/data/storage/storage-types';
+import { isLegacyTrackingFilename, StorageKey } from '#lib/data/storage/storage-types';
 import { database, oneDriveStorageSource$ } from '#lib/data/store';
 import pLimit from 'p-limit';
 
@@ -264,20 +264,6 @@ export class OneDriveStorageHandler extends ApiStorageHandler {
     return this.titleToFiles.get(this.currentContext.title) || [];
   }
 
-  protected async setRootFiles() {
-    if ((!this.cacheStorageData || !this.rootFileListFetched) && !this.rootFiles.size) {
-      const rootFiles = await this.list(this.rootId, false, true);
-
-      for (let index = 0, { length } = rootFiles; index < length; index += 1) {
-        const rootFile = rootFiles[index];
-
-        this.setRootFile(rootFile.name, rootFile);
-      }
-
-      this.rootFileListFetched = true;
-    }
-  }
-
   protected retrieve(
     file: OneDriveFile,
     typeToRetrieve: XMLHttpRequestResponseType,
@@ -297,7 +283,6 @@ export class OneDriveStorageHandler extends ApiStorageHandler {
     files: OneDriveFile[],
     remoteFile?: OneDriveFile,
     body?: Blob | string,
-    rootFilePrefix?: string,
     progressBase = 0.8
   ) {
     const params = new URLSearchParams();
@@ -353,21 +338,14 @@ export class OneDriveStorageHandler extends ApiStorageHandler {
         );
 
         if (remoteFile && name !== remoteFile.name) {
-          const renameResponse = await this.rename(name, files, remoteFile, params, rootFilePrefix);
+          const renameResponse = await this.rename(name, files, remoteFile, params);
 
           return renameResponse;
         }
 
-        this.updateAfterUpload(
-          response.id,
-          response.name,
-          files,
-          remoteFile,
-          {
-            thumbnails: response.thumbnails
-          },
-          rootFilePrefix
-        );
+        this.updateAfterUpload(response.id, response.name, files, remoteFile, {
+          thumbnails: response.thumbnails
+        });
 
         return response;
       } catch (error) {
@@ -382,7 +360,7 @@ export class OneDriveStorageHandler extends ApiStorageHandler {
       throw new Error('Renaming requires a remote id');
     }
 
-    const renameResponse = await this.rename(name, files, remoteFile, params, rootFilePrefix);
+    const renameResponse = await this.rename(name, files, remoteFile, params);
 
     return renameResponse;
   }
@@ -434,7 +412,7 @@ export class OneDriveStorageHandler extends ApiStorageHandler {
   }
 
   private async setTitleData(title: string, files: OneDriveFile[]) {
-    if (!files.length) {
+    if (!files.some((file) => !isLegacyTrackingFilename(file.name))) {
       return;
     }
 
@@ -481,8 +459,7 @@ export class OneDriveStorageHandler extends ApiStorageHandler {
     name: string,
     files: OneDriveFile[],
     remoteFile: OneDriveFile,
-    params: URLSearchParams,
-    rootFilePrefix?: string
+    params: URLSearchParams
   ) {
     const renameResponse = await this.request(
       `${this.baseEndpoint}/${remoteFile.id}?${params.toString()}`,
@@ -493,16 +470,9 @@ export class OneDriveStorageHandler extends ApiStorageHandler {
       }
     );
 
-    this.updateAfterUpload(
-      renameResponse.id,
-      renameResponse.name,
-      files,
-      remoteFile,
-      {
-        thumbnails: renameResponse?.thumbnails || []
-      },
-      rootFilePrefix
-    );
+    this.updateAfterUpload(renameResponse.id, renameResponse.name, files, remoteFile, {
+      thumbnails: renameResponse?.thumbnails || []
+    });
 
     return renameResponse;
   }

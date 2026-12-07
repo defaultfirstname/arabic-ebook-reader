@@ -28,14 +28,11 @@
     fileCountData$,
     hideExternalReadHint$,
     isOnline$,
-    keepLocalStatisticsOnDeletion$,
     lastExportedTarget$,
     lastExportedTypes$,
-    readingGoalsMergeMode$,
     replicationSaveBehavior$,
     requestPersistentStorage$,
-    showExternalPlaceholder$,
-    statisticsMergeMode$
+    showExternalPlaceholder$
   } from '#lib/data/store';
   import { cloneMutateSet } from '#lib/functions/clone-mutate-set';
   import { getDropEventFiles } from '#lib/functions/file-dom/get-drop-event-files';
@@ -165,9 +162,7 @@
           source: $storageSource$,
           book: bookItem,
           cacheStorageData: $cacheStorageData$,
-          saveBehavior: $replicationSaveBehavior$,
-          statisticsMergeMode: $statisticsMergeMode$,
-          readingGoalsMergeMode: $readingGoalsMergeMode$
+          saveBehavior: $replicationSaveBehavior$
         });
         idToOpen = id;
 
@@ -310,9 +305,7 @@
             '',
             $storageSource$ === StorageKey.BROWSER,
             $cacheStorageData$,
-            $replicationSaveBehavior$,
-            $statisticsMergeMode$,
-            $readingGoalsMergeMode$
+            $replicationSaveBehavior$
           ),
           files,
           cancelSignal,
@@ -407,11 +400,7 @@
     try {
       if (titles.length) {
         const handler = getStorageHandler(window, $storageSource$, '');
-        const result = await handler.deleteBookData(
-          titles,
-          cancelSignal,
-          $keepLocalStatisticsOnDeletion$
-        );
+        const result = await handler.deleteBookData(titles, cancelSignal);
         error = result.error;
         deleted.push(...result.deleted.map((dataId) => getBookKey({ dataId })));
       }
@@ -471,9 +460,7 @@
         undefined,
         $storageSource$ === StorageKey.BROWSER,
         $cacheStorageData$,
-        $replicationSaveBehavior$,
-        $statisticsMergeMode$,
-        $readingGoalsMergeMode$
+        $replicationSaveBehavior$
       ),
       getStorageHandler(
         window,
@@ -481,9 +468,7 @@
         '',
         $storageSource$ === StorageKey.BROWSER,
         $cacheStorageData$,
-        $replicationSaveBehavior$,
-        $statisticsMergeMode$,
-        $readingGoalsMergeMode$
+        $replicationSaveBehavior$
       ),
       file,
       cancelSignal
@@ -585,9 +570,7 @@
           '',
           $lastExportedTarget$ === StorageKey.BROWSER,
           $cacheStorageData$,
-          $replicationSaveBehavior$,
-          $statisticsMergeMode$,
-          $readingGoalsMergeMode$
+          $replicationSaveBehavior$
         )
       );
       const error = await replicateData(

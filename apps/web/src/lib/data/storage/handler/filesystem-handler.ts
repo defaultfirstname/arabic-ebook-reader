@@ -8,19 +8,14 @@ import type {
   BooksDbAudioBook,
   BooksDbBookData,
   BooksDbBookmarkData,
-  BooksDbReadingGoal,
-  BooksDbStatistic,
   BooksDbSubtitleData
 } from '#lib/data/database/books-db/versions/books-db';
 import { database, fsStorageSource$ } from '#lib/data/store';
-import { mergeReadingGoals, readingGoalSortFunction } from '#lib/data/reading-goal';
-import { mergeStatistics, updateStatisticToStore } from '#lib/functions/statistic-util';
 
 import { BaseStorageHandler, FilePrefix } from '#lib/data/storage/handler/base-handler';
 import type { BookCardProps } from '#lib/components/book-card/book-card-props';
-import { MergeMode } from '#lib/data/merge-mode';
 import { ReplicationSaveBehavior } from '#lib/functions/replication/replication-options';
-import { StorageKey } from '#lib/data/storage/storage-types';
+import { isLegacyTrackingFilename, StorageKey } from '#lib/data/storage/storage-types';
 import StorageUnlock from '#lib/components/storage-unlock.svelte';
 import {
   isRemoteContext,
@@ -40,14 +35,10 @@ export class FilesystemStorageHandler extends BaseStorageHandler {
 
   private titleToFiles = new Map<string, FileSystemFileHandle[]>();
 
-  private rootFileHandles = new Map<string, FileSystemFileHandle>();
-
   updateSettings(
     window: Window,
     isForBrowser: boolean,
     saveBehavior: ReplicationSaveBehavior,
-    statisticsMergeMode: MergeMode,
-    readingGoalsMergeMode: MergeMode,
     cacheStorageData: boolean,
     askForStorageUnlock: boolean,
     storageSourceName: string
@@ -55,8 +46,6 @@ export class FilesystemStorageHandler extends BaseStorageHandler {
     this.window = window;
     this.isForBrowser = isForBrowser;
     this.saveBehavior = saveBehavior;
-    this.statisticsMergeMode = statisticsMergeMode;
-    this.readingGoalsMergeMode = readingGoalsMergeMode;
     this.cacheStorageData = cacheStorageData;
     this.askForStorageUnlock = askForStorageUnlock;
 
@@ -89,9 +78,6 @@ export class FilesystemStorageHandler extends BaseStorageHandler {
 
   clearData(clearAll = true) {
     this.titleToFiles.clear();
-    this.rootFileHandles.clear();
-    this.rootFiles.clear();
-    this.rootFileListFetched = false;
 
     if (clearAll) {
       this.rootDirectory = undefined;
@@ -172,9 +158,7 @@ export class FilesystemStorageHandler extends BaseStorageHandler {
       return undefined;
     }
 
-    const { file } = this.validRootFiles.includes(fileIdentifier)
-      ? await this.getRootFile(fileIdentifier)
-      : await this.getExternalFile(fileIdentifier, 1);
+    const { file } = await this.getExternalFile(fileIdentifier, 1);
 
     return file?.name;
   }
@@ -217,38 +201,6 @@ export class FilesystemStorageHandler extends BaseStorageHandler {
     return BaseStorageHandler.checkIsPresentAndUpToDate(
       BaseStorageHandler.getProgressMetadata,
       'lastBookmarkModified',
-      referenceFilename,
-      file?.name
-    );
-  }
-
-  async areStatisticsPresentAndUpToDate(referenceFilename: string | undefined) {
-    if (!referenceFilename) {
-      BaseStorageHandler.reportProgress();
-      return false;
-    }
-
-    const { file } = await this.getExternalFile('statistics_', 1);
-
-    return BaseStorageHandler.checkIsPresentAndUpToDate(
-      BaseStorageHandler.getStatisticsMetadata,
-      'lastStatisticModified',
-      referenceFilename,
-      file?.name
-    );
-  }
-
-  async areReadingGoalsPresentAndUpToDate(referenceFilename: string | undefined) {
-    if (!referenceFilename) {
-      BaseStorageHandler.reportProgress();
-      return false;
-    }
-
-    const { file } = await this.getRootFile(BaseStorageHandler.readingGoalsFilePrefix);
-
-    return BaseStorageHandler.checkIsPresentAndUpToDate(
-      BaseStorageHandler.getReadingGoalsMetadata,
-      'lastGoalModified',
       referenceFilename,
       file?.name
     );
@@ -317,26 +269,6 @@ export class FilesystemStorageHandler extends BaseStorageHandler {
     return progressFile;
   }
 
-  async getStatistics() {
-    const { file } = await this.getExternalFile('statistics_', 0.6);
-
-    if (!file) {
-      return { statistics: undefined, lastStatisticModified: 0 };
-    }
-
-    const statisticsFile = await file.getFile();
-    const statisticsFileData = await FilesystemStorageHandler.readFileObject(statisticsFile);
-    const statistics = JSON.parse(statisticsFileData);
-
-    BaseStorageHandler.reportProgress(0.4);
-
-    return {
-      statistics,
-      lastStatisticModified: BaseStorageHandler.getStatisticsMetadata(file.name)
-        .lastStatisticModified
-    };
-  }
-
   async getCover() {
     if (this.currentContext.imagePath instanceof Blob) {
       BaseStorageHandler.reportProgress();
@@ -353,25 +285,6 @@ export class FilesystemStorageHandler extends BaseStorageHandler {
     const cover = await file.getFile();
 
     return cover;
-  }
-
-  async getReadingGoals() {
-    const { file } = await this.getRootFile(BaseStorageHandler.readingGoalsFilePrefix, 0.6);
-
-    if (!file) {
-      return { readingGoals: undefined, lastGoalModified: 0 };
-    }
-
-    const readingGoalsFile = await file.getFile();
-    const readingGoalsFileData = await FilesystemStorageHandler.readFileObject(readingGoalsFile);
-    const readingGoals = JSON.parse(readingGoalsFileData);
-
-    BaseStorageHandler.reportProgress(0.4);
-
-    return {
-      readingGoals,
-      lastGoalModified: BaseStorageHandler.getReadingGoalsMetadata(file.name).lastGoalModified
-    };
   }
 
   async getAudioBook() {
@@ -474,51 +387,6 @@ export class FilesystemStorageHandler extends BaseStorageHandler {
     this.addBookCard(this.currentContext.title, { lastBookmarkModified, progress });
   }
 
-  async saveStatistics(statistics: BooksDbStatistic[], lastStatisticModified: number) {
-    const isMerge = this.statisticsMergeMode === MergeMode.MERGE;
-    const { file, files, rootDirectory } = await this.getExternalFile('statistics_');
-
-    let statisticsToStore: BooksDbStatistic[] = statistics;
-    let newStatisticModified = lastStatisticModified;
-
-    if (isMerge) {
-      let existingData = [];
-
-      if (file) {
-        const existingDataFile = await file.getFile();
-
-        existingData = JSON.parse(await FilesystemStorageHandler.readFileObject(existingDataFile));
-      }
-
-      statisticsToStore = mergeStatistics(
-        statistics,
-        existingData,
-        this.saveBehavior === ReplicationSaveBehavior.NewOnly
-      );
-    }
-
-    ({ statisticsToStore, newStatisticModified } = updateStatisticToStore(
-      statisticsToStore,
-      newStatisticModified
-    ));
-
-    const filename = BaseStorageHandler.getStatisticsFileName(
-      statisticsToStore,
-      newStatisticModified
-    );
-
-    await this.writeFile(
-      rootDirectory,
-      filename,
-      JSON.stringify(statisticsToStore),
-      files,
-      file,
-      0.6
-    );
-
-    this.addBookCard(this.currentContext.title, {});
-  }
-
   async saveCover(data: Blob | undefined) {
     if (!data) {
       BaseStorageHandler.reportProgress();
@@ -536,48 +404,6 @@ export class FilesystemStorageHandler extends BaseStorageHandler {
     if (this.titleToBookCard.has(this.currentContext.title)) {
       this.addBookCard(this.currentContext.title, { imagePath: data });
     }
-  }
-
-  async saveReadingGoals(readingGoals: BooksDbReadingGoal[], lastGoalModified: number) {
-    const isMerge = this.readingGoalsMergeMode === MergeMode.MERGE;
-    const { file, rootDirectory } = await this.getRootFile(
-      BaseStorageHandler.readingGoalsFilePrefix,
-      0.4
-    );
-
-    let readingGoalsToStore: BooksDbReadingGoal[] = readingGoals;
-    let newReadingGoalModified = lastGoalModified;
-
-    if (isMerge) {
-      let existingData = [];
-
-      if (file) {
-        const existingDataFile = await file.getFile();
-
-        existingData = JSON.parse(await FilesystemStorageHandler.readFileObject(existingDataFile));
-      }
-
-      ({ readingGoalsToStore, newReadingGoalModified } = mergeReadingGoals(
-        readingGoals,
-        existingData,
-        this.saveBehavior === ReplicationSaveBehavior.NewOnly,
-        lastGoalModified
-      ));
-    }
-
-    readingGoalsToStore.sort(readingGoalSortFunction);
-
-    const filename = BaseStorageHandler.getReadingGoalsFileName(newReadingGoalModified);
-
-    await this.writeFile(
-      rootDirectory,
-      filename,
-      JSON.stringify(readingGoalsToStore),
-      [],
-      file,
-      0.6,
-      BaseStorageHandler.readingGoalsFilePrefix
-    );
   }
 
   async saveAudioBook(data: BooksDbAudioBook | File) {
@@ -726,7 +552,7 @@ export class FilesystemStorageHandler extends BaseStorageHandler {
               directory
             )) as FileSystemFileHandle[];
 
-            if (!files.length) {
+            if (!files.some((file) => !isLegacyTrackingFilename(file.name))) {
               return;
             }
 
@@ -806,17 +632,6 @@ export class FilesystemStorageHandler extends BaseStorageHandler {
     return { file, files, rootDirectory };
   }
 
-  private async getRootFile(fileIdentifier: string, progressBase = 1) {
-    const progressPerStep = progressBase / 2;
-    const rootDirectory = await this.ensureRoot();
-
-    BaseStorageHandler.reportProgress(progressPerStep);
-
-    await this.setRootFiles(rootDirectory);
-
-    return { file: this.rootFileHandles.get(fileIdentifier), rootDirectory };
-  }
-
   private async getExternalFiles(
     rootHandle: FileSystemDirectoryHandle
   ): Promise<FileSystemFileHandle[]> {
@@ -838,44 +653,18 @@ export class FilesystemStorageHandler extends BaseStorageHandler {
     return this.titleToFiles.get(this.currentContext.title) || [];
   }
 
-  private async setRootFiles(rootHandle: FileSystemDirectoryHandle) {
-    if ((!this.cacheStorageData || !this.rootFileListFetched) && !this.rootFiles.size) {
-      const files = (await FilesystemStorageHandler.list(rootHandle)) as FileSystemFileHandle[];
-
-      for (let index = 0, { length } = files; index < length; index += 1) {
-        const file = files[index];
-
-        for (
-          let index2 = 0, { length: length2 } = this.validRootFiles;
-          index2 < length2;
-          index2 += 1
-        ) {
-          const validRootFile = this.validRootFiles[index2];
-
-          if (file.name.startsWith(validRootFile)) {
-            this.rootFileHandles.set(validRootFile, file);
-          }
-        }
-      }
-
-      this.rootFileListFetched = true;
-    }
-  }
-
   private async writeFile(
     rootDirectory: FileSystemDirectoryHandle,
     filename: string,
     data: any,
     files: FileSystemFileHandle[],
     file: FileSystemFileHandle | undefined,
-    progressBase = 0.4,
-    rootFilePrefix?: string
+    progressBase = 0.4
   ) {
     const progressPerStep = progressBase / 2;
-    const directory = rootFilePrefix
-      ? rootDirectory
-      : this.titleToDirectory.get(this.currentContext.title) ||
-        (await rootDirectory.getDirectoryHandle(this.sanitizedTitle, { create: true }));
+    const directory =
+      this.titleToDirectory.get(this.currentContext.title) ||
+      (await rootDirectory.getDirectoryHandle(this.sanitizedTitle, { create: true }));
     const savedFile = await directory.getFileHandle(filename, { create: true });
     const writer = await savedFile.createWritable();
 
@@ -889,23 +678,17 @@ export class FilesystemStorageHandler extends BaseStorageHandler {
         await directory.removeEntry(file.name);
       }
 
-      if (!rootFilePrefix) {
-        const titleFiles = files.filter((entry) => entry.name !== file.name);
-        titleFiles.push(savedFile);
+      const titleFiles = files.filter((entry) => entry.name !== file.name);
+      titleFiles.push(savedFile);
 
-        this.titleToFiles.set(this.currentContext.title, titleFiles);
-      }
-    } else if (!rootFilePrefix) {
+      this.titleToFiles.set(this.currentContext.title, titleFiles);
+    } else {
       files.push(savedFile);
 
       this.titleToFiles.set(this.currentContext.title, files);
     }
 
-    if (rootFilePrefix) {
-      this.rootFileHandles.set(rootFilePrefix, savedFile);
-    } else {
-      this.titleToDirectory.set(this.currentContext.title, directory);
-    }
+    this.titleToDirectory.set(this.currentContext.title, directory);
 
     BaseStorageHandler.reportProgress(progressPerStep);
   }

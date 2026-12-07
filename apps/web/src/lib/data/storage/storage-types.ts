@@ -15,10 +15,26 @@ export enum StorageKey {
 export enum StorageDataType {
   DATA = 'data',
   PROGRESS = 'bookmark',
-  STATISTICS = 'statistic',
-  READING_GOALS = 'readingGoal',
   AUDIOBOOK = 'audioBook',
   SUBTITLE = 'subtitle'
+}
+
+const supportedStorageTypes = new Set<string>(Object.values(StorageDataType));
+
+export function getSupportedStorageDataTypes(values: unknown): StorageDataType[] {
+  if (!Array.isArray(values)) return [];
+  return [
+    ...new Set(
+      values.filter(
+        (value): value is StorageDataType =>
+          typeof value === 'string' && supportedStorageTypes.has(value)
+      )
+    )
+  ];
+}
+
+export function isLegacyTrackingFilename(name: string) {
+  return name.startsWith('statistics_') || name.startsWith('ttu-user-goals_');
 }
 
 export enum StorageSourceDefault {

@@ -8,7 +8,7 @@ import type { BookCardProps } from '#lib/components/book-card/book-card-props';
 import { gDriveRefreshEndpoint } from '#lib/data/env';
 import { ApiStorageHandler } from '#lib/data/storage/handler/api-handler';
 import { BaseStorageHandler, type ExternalFile } from '#lib/data/storage/handler/base-handler';
-import { StorageKey } from '#lib/data/storage/storage-types';
+import { isLegacyTrackingFilename, StorageKey } from '#lib/data/storage/storage-types';
 import { database, gDriveStorageSource$ } from '#lib/data/store';
 import pLimit from 'p-limit';
 
@@ -180,23 +180,6 @@ export class GDriveStorageHandler extends ApiStorageHandler {
     return this.titleToFiles.get(this.currentContext.title) || [];
   }
 
-  protected async setRootFiles() {
-    if ((!this.cacheStorageData || !this.rootFileListFetched) && !this.rootFiles.size) {
-      const rootFiles = await this.list(
-        `trashed=false and mimeType!='application/vnd.google-apps.folder' and '${this.rootId}' in parents`,
-        'files(id,name)'
-      );
-
-      for (let index = 0, { length } = rootFiles; index < length; index += 1) {
-        const rootFile = rootFiles[index];
-
-        this.setRootFile(rootFile.name, rootFile);
-      }
-
-      this.rootFileListFetched = true;
-    }
-  }
-
   protected retrieve(
     file: GDriveFile,
     typeToRetrieve: XMLHttpRequestResponseType,
@@ -220,7 +203,6 @@ export class GDriveStorageHandler extends ApiStorageHandler {
     files: GDriveFile[],
     externalFile: GDriveFile | undefined,
     data: Blob | string | undefined,
-    rootFilePrefix?: string,
     progressBase = 0.8
   ): Promise<GDriveFile> {
     const form = new FormData();
@@ -258,16 +240,9 @@ export class GDriveStorageHandler extends ApiStorageHandler {
       progressBase
     );
 
-    this.updateAfterUpload(
-      response.id,
-      response.name,
-      files,
-      externalFile,
-      {
-        parents: [folderId]
-      },
-      rootFilePrefix
-    );
+    this.updateAfterUpload(response.id, response.name, files, externalFile, {
+      parents: [folderId]
+    });
 
     return response;
   }
@@ -329,8 +304,8 @@ export class GDriveStorageHandler extends ApiStorageHandler {
     for (let index = 0, { length } = entries; index < length; index += 1) {
       const [title, files] = entries[index];
 
-      if (!files.length) {
-        return;
+      if (!files.some((file) => !isLegacyTrackingFilename(file.name))) {
+        continue;
       }
 
       const bookCard: BookCardProps = {

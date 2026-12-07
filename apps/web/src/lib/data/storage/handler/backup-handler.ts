@@ -8,17 +8,14 @@ import type {
   BooksDbAudioBook,
   BooksDbBookData,
   BooksDbBookmarkData,
-  BooksDbReadingGoal,
-  BooksDbStatistic,
   BooksDbSubtitleData
 } from '#lib/data/database/books-db/versions/books-db';
-import type { MergeMode } from '#lib/data/merge-mode';
 import type { DatabaseService } from '#lib/data/database/books-db/database.service';
 import type { PdfBook } from '#lib/data/storage/pdf-book';
+import { isLegacyTrackingFilename } from '#lib/data/storage/storage-types';
 import { pdfBackupRoot, readPdfBackupMetadata } from '#lib/data/storage/pdf-backup';
 import { throwIfAborted } from '#lib/functions/replication/replication-error';
 import { replicationProgress$ } from '#lib/functions/replication/replication-progress';
-import { readingGoalSortFunction } from '#lib/data/reading-goal';
 import { BaseStorageHandler, FilePrefix } from '#lib/data/storage/handler/base-handler';
 import { ReplicationSaveBehavior } from '#lib/functions/replication/replication-options';
 import type { ReplicationContext } from '#lib/functions/replication/replication-progress';
@@ -53,16 +50,6 @@ export class BackupStorageHandler extends BaseStorageHandler {
     return Promise.resolve(false);
   }
 
-  areStatisticsPresentAndUpToDate() {
-    BaseStorageHandler.reportProgress();
-    return Promise.resolve(false);
-  }
-
-  areReadingGoalsPresentAndUpToDate() {
-    BaseStorageHandler.reportProgress();
-    return Promise.resolve(false);
-  }
-
   isAudioBookPresentAndUpToDate() {
     BaseStorageHandler.reportProgress();
     return Promise.resolve(false);
@@ -77,18 +64,10 @@ export class BackupStorageHandler extends BaseStorageHandler {
     return Promise.resolve({ error: '', deleted: [] });
   }
 
-  updateSettings(
-    window: Window,
-    isForBrowser: boolean,
-    saveBehavior: ReplicationSaveBehavior,
-    statisticsMergeMode: MergeMode,
-    readingGoalsMergeMode: MergeMode
-  ) {
+  updateSettings(window: Window, isForBrowser: boolean, saveBehavior: ReplicationSaveBehavior) {
     this.window = window;
     this.isForBrowser = isForBrowser;
     this.saveBehavior = saveBehavior;
-    this.statisticsMergeMode = statisticsMergeMode;
-    this.readingGoalsMergeMode = readingGoalsMergeMode;
   }
 
   clearData(clearAll = true) {
@@ -114,9 +93,8 @@ export class BackupStorageHandler extends BaseStorageHandler {
       const sanitizedTitle = nameParts[0];
       const title = BaseStorageHandler.desanitizeFilename(sanitizedTitle);
 
-      if (nameParts.length === 1) {
-        this.setRootFile(title, { id: title, name: title });
-      } else if (nameParts.length > 1) {
+      if (nameParts.length === 1 || isLegacyTrackingFilename(nameParts.at(-1) ?? '')) continue;
+      if (nameParts.length > 1) {
         const context = titles.get(title) || { title, imagePath: '' };
 
         if (entry.filename.startsWith(`${sanitizedTitle}/cover_`)) {
@@ -209,9 +187,7 @@ export class BackupStorageHandler extends BaseStorageHandler {
       return undefined;
     }
 
-    const { filename } = this.validRootFiles.includes(fileIdentifier)
-      ? this.getRootFile(fileIdentifier)
-      : this.findEntry(fileIdentifier);
+    const { filename } = this.findEntry(fileIdentifier);
 
     BaseStorageHandler.completeStep();
 
@@ -258,22 +234,6 @@ export class BackupStorageHandler extends BaseStorageHandler {
     return new File([progressBlob], filename, { type: 'application/json' });
   }
 
-  async getStatistics() {
-    const { zipEntry, filename } = this.findEntry('statistics_');
-
-    if (!zipEntry) {
-      return { statistics: undefined, lastStatisticModified: 0 };
-    }
-
-    const statistics = await this.extractAsJSON(zipEntry, 'Unable to read statistics');
-
-    return {
-      statistics,
-      lastStatisticModified:
-        BaseStorageHandler.getStatisticsMetadata(filename).lastStatisticModified
-    };
-  }
-
   async getCover() {
     if (this.currentContext.imagePath instanceof Blob) {
       BaseStorageHandler.reportProgress();
@@ -295,21 +255,6 @@ export class BackupStorageHandler extends BaseStorageHandler {
     );
 
     return cover;
-  }
-
-  async getReadingGoals() {
-    const { zipEntry, filename } = this.getRootFile(BaseStorageHandler.readingGoalsFilePrefix);
-
-    if (!zipEntry) {
-      return { readingGoals: undefined, lastGoalModified: 0 };
-    }
-
-    const readingGoals = await this.extractAsJSON(zipEntry, 'Unable to read reading goals');
-
-    return {
-      readingGoals,
-      lastGoalModified: BaseStorageHandler.getReadingGoalsMetadata(filename).lastGoalModified
-    };
   }
 
   async getAudioBook() {
@@ -385,21 +330,6 @@ export class BackupStorageHandler extends BaseStorageHandler {
     }
   }
 
-  async saveStatistics(data: BooksDbStatistic[], lastStatisticModified: number) {
-    const filename = `${this.sanitizedTitle}/${BaseStorageHandler.getStatisticsFileName(
-      data,
-      lastStatisticModified
-    )}`;
-
-    data.sort((a, b) => (a.dateKey > b.dateKey ? 1 : -1));
-
-    this.exportZipWriter = await this.addDataToZip(
-      filename,
-      JSON.stringify(data),
-      this.exportZipWriter
-    );
-  }
-
   async saveCover(data: Blob | undefined) {
     if (!data) {
       BaseStorageHandler.reportProgress();
@@ -410,18 +340,6 @@ export class BackupStorageHandler extends BaseStorageHandler {
     this.exportZipWriter = await this.addDataToZip(
       `${this.sanitizedTitle}/${filename}`,
       data,
-      this.exportZipWriter
-    );
-  }
-
-  async saveReadingGoals(data: BooksDbReadingGoal[], lastGoalModified: number) {
-    const filename = `${BaseStorageHandler.getReadingGoalsFileName(lastGoalModified)}`;
-
-    data.sort(readingGoalSortFunction);
-
-    this.exportZipWriter = await this.addDataToZip(
-      filename,
-      JSON.stringify(data),
       this.exportZipWriter
     );
   }
@@ -492,16 +410,5 @@ export class BackupStorageHandler extends BaseStorageHandler {
     BaseStorageHandler.reportProgress(progressBase);
 
     return { zipEntry, filename: zipEntry?.filename.replace(`${this.sanitizedTitle}/`, '') || '' };
-  }
-
-  private getRootFile(filePrefix: string, progressBase = 0.1) {
-    const rootFile = this.rootFiles.get(filePrefix);
-    const zipEntry = rootFile
-      ? this.importEntries.find((entry) => entry.filename === rootFile.name)
-      : undefined;
-
-    BaseStorageHandler.reportProgress(progressBase);
-
-    return { zipEntry, filename: zipEntry?.filename || '' };
   }
 }

@@ -16,7 +16,7 @@ import type {
 import { Observable, Subject, from } from 'rxjs';
 import type { PdfBook, PdfReadingPosition } from '#lib/data/storage/pdf-book';
 import { getPdfRestoreDecision } from '#lib/data/storage/pdf-restore-rules';
-import { StorageDataType, StorageKey } from '#lib/data/storage/storage-types';
+import { StorageKey } from '#lib/data/storage/storage-types';
 import {
   advanceDateDays,
   getDate,
@@ -200,7 +200,7 @@ export class DatabaseService {
       await statisticsStore.put(newStatistic);
       await lastModifiedStore.put({
         title: bookTitle,
-        dataType: StorageDataType.STATISTICS,
+        dataType: 'statistic',
         lastModifiedValue: newStatistic.lastStatisticModified
       });
 
@@ -497,7 +497,7 @@ export class DatabaseService {
 
       if (shouldDeleteStatistics && bookTitle) {
         await tx.objectStore('statistic').delete(IDBKeyRange.bound([bookTitle], [bookTitle, []]));
-        await tx.objectStore('lastModified').delete([bookTitle, StorageDataType.STATISTICS]);
+        await tx.objectStore('lastModified').delete([bookTitle, 'statistic']);
       }
 
       if (bookTitle) {
@@ -697,7 +697,7 @@ export class DatabaseService {
           try {
             await lastModifiedStore.put({
               title: bookTitle,
-              dataType: StorageDataType.STATISTICS,
+              dataType: 'statistic',
               lastModifiedValue: newStatisticModified
             });
           } catch (error: any) {
@@ -823,7 +823,7 @@ export class DatabaseService {
         tasks.push(
           limiter(async () => {
             try {
-              await lastModifiedStore.delete([titleToDelete, StorageDataType.STATISTICS]);
+              await lastModifiedStore.delete([titleToDelete, 'statistic']);
             } catch (error: any) {
               limiter.clearQueue();
 
@@ -922,7 +922,7 @@ export class DatabaseService {
               if (!checkExistingData || hadDataMap.get(bookTitle)) {
                 await lastModifiedStore.put({
                   title: bookTitle,
-                  dataType: StorageDataType.STATISTICS,
+                  dataType: 'statistic',
                   lastModifiedValue
                 });
               }
