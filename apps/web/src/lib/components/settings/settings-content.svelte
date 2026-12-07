@@ -1,15 +1,10 @@
 <script lang="ts">
   import { browser } from '$app/env';
-  import { faComputer, faSpinner } from '@fortawesome/free-solid-svg-icons';
-  import {
-    TrackerAutoPause,
-    TrackerSkipThresholdAction
-  } from '#lib/components/book-reader/book-reading-tracker/book-reading-tracker';
+  import { faComputer } from '@fortawesome/free-solid-svg-icons';
   import MessageDialog from '#lib/components/message-dialog.svelte';
   import SettingsCustomTheme from '#lib/components/settings/settings-custom-theme.svelte';
   import SettingsDimensionPopover from '#lib/components/settings/settings-dimension-popover.svelte';
   import SettingsFontSelector from '#lib/components/settings/settings-font-selector.svelte';
-  import SettingsReadingGoals from '#lib/components/settings/settings-reading-goals.svelte';
   import SettingsItemGroup from '#lib/components/settings/settings-item-group.svelte';
   import SettingsSection from '#lib/components/settings/settings-section.svelte';
   import SettingsStorageSourceList from '#lib/components/settings/settings-storage-source-list.svelte';
@@ -20,7 +15,6 @@
   import { arabicReaderFonts, LocalFont } from '#lib/data/fonts';
   import { ImportHTMLFixMode } from '#lib/data/import-html-fix-mode';
   import { logger } from '#lib/data/logger';
-  import { MergeMode } from '#lib/data/merge-mode';
   import { isAppDefault } from '#lib/data/storage/storage-source-manager';
   import { defaultStorageSources } from '#lib/data/storage/storage-types';
   import { isStorageSourceAvailable } from '#lib/data/storage/storage-view';
@@ -37,7 +31,6 @@
   import type { TextMarginMode } from '#lib/data/text-margin-mode';
   import { availableThemes } from '#lib/data/theme-option';
   import { ViewMode } from '#lib/data/view-mode';
-  import { secondsToMinutes } from '#lib/functions/statistic-util';
   import { dummyFn } from '#lib/functions/utils';
   import {
     ReplicationSaveBehavior,
@@ -74,7 +67,6 @@
     disableWheelNavigation: boolean;
     autoPositionOnResize: boolean;
     avoidPageBreak: boolean;
-    pauseTrackerOnCustomPointChange: boolean;
     customReadingPointEnabled: boolean;
     selectionToBookmarkEnabled: boolean;
     enableTapEdgeToFlip: boolean;
@@ -93,22 +85,6 @@
     autoReplication: string;
     replicationSaveBehavior: string;
     showExternalPlaceholder: boolean;
-    keepLocalStatisticsOnDeletion: boolean;
-    overwriteBookCompletion: boolean;
-    startDayHoursForTracker: number;
-    statisticsMergeMode: string;
-    readingGoalsMergeMode: string;
-    statisticsEnabled: boolean;
-    trackerAutoPause: string;
-    openTrackerOnCompletion: boolean;
-    addCharactersOnCompletion: boolean;
-    trackerAutoStartTime: number;
-    trackerIdleTime: number;
-    trackerForwardSkipThreshold: number;
-    trackerBackwardSkipThreshold: number;
-    trackerSkipThresholdAction: string;
-    trackerPopupDetection: boolean;
-    adjustStatisticsAfterIdleTime: boolean;
   }
 
   let {
@@ -138,7 +114,6 @@
     disableWheelNavigation = $bindable(),
     autoPositionOnResize = $bindable(),
     avoidPageBreak = $bindable(),
-    pauseTrackerOnCustomPointChange = $bindable(),
     customReadingPointEnabled = $bindable(),
     selectionToBookmarkEnabled = $bindable(),
     enableTapEdgeToFlip = $bindable(),
@@ -156,23 +131,7 @@
     cacheStorageData = $bindable(),
     autoReplication = $bindable(),
     replicationSaveBehavior = $bindable(),
-    showExternalPlaceholder = $bindable(),
-    keepLocalStatisticsOnDeletion = $bindable(),
-    overwriteBookCompletion = $bindable(),
-    startDayHoursForTracker = $bindable(),
-    statisticsMergeMode = $bindable(),
-    readingGoalsMergeMode = $bindable(),
-    statisticsEnabled = $bindable(),
-    trackerAutoPause = $bindable(),
-    openTrackerOnCompletion = $bindable(),
-    addCharactersOnCompletion = $bindable(),
-    trackerAutoStartTime = $bindable(),
-    trackerIdleTime = $bindable(),
-    trackerForwardSkipThreshold = $bindable(),
-    trackerBackwardSkipThreshold = $bindable(),
-    trackerSkipThresholdAction = $bindable(),
-    trackerPopupDetection = $bindable(),
-    adjustStatisticsAfterIdleTime = $bindable()
+    showExternalPlaceholder = $bindable()
   }: Props = $props();
 
   const selectClasses = `w-full ${baseSelectClasses}`;
@@ -225,7 +184,6 @@
     ])
   );
 
-  let showSpinner = $state(false);
   let requestedStorageSources = false;
 
   $effect(() => {
@@ -287,29 +245,10 @@
       : 'Placeholder data for external books is hidden'
   );
 
-  let startOfDayHours = $derived(`${`${startDayHoursForTracker}`.padStart(2, '0')}:00`);
-
-  let trackerIdleTimeInMin = $derived(secondsToMinutes(trackerIdleTime));
-
-  let trackerAutoPauseTooltip = $derived.by(() => {
-    switch (trackerAutoPause) {
-      case TrackerAutoPause.OFF:
-        return 'Tracker does not auto pause except for certain reader events';
-      case TrackerAutoPause.STRICT:
-        return 'Tracker will auto pause on certain reader events and any kind of site focus loss (e. g. dictionary popup)';
-      default:
-        return 'Tracker will auto pause on certain reader events and when the reader tab loses focus';
-    }
-  });
-
   $effect(() => {
     // Subscribe while Reader is open too, so we retain any earlier storage update.
     const storageSources = $storageSources$;
-    if (
-      (activeSettings === 'Data' || activeSettings === 'Statistics') &&
-      !storageSources &&
-      !requestedStorageSources
-    ) {
+    if (activeSettings === 'Data' && !storageSources && !requestedStorageSources) {
       requestedStorageSources = true;
       database
         .getStorageSources()
@@ -650,13 +589,6 @@
           />
         </SettingsItemGroup>
       {/if}
-      {#if statisticsEnabled}
-        <SettingsItemGroup
-          title="Pause tracking while setting a reading point"
-          tooltip={'When enabled the tracker will auto pause and unpause while setting a custom reading point'}
-          bind:checked={pauseTrackerOnCustomPointChange}
-        />
-      {/if}
       {#if viewMode === ViewMode.Continuous}
         <SettingsItemGroup
           title="Custom reading point"
@@ -818,255 +750,5 @@
       />
     </SettingsSection>
     <SettingsStorageSourceList storageSources={$storageSources$} />
-  {:else}
-    <SettingsSection title="Reading tracker">
-      <SettingsItemGroup
-        title="Track reading statistics"
-        tooltip="Enables the tracker icon in the bottom left corner of the reader which you need to use to start tracking your reading session"
-        bind:checked={statisticsEnabled}
-      />
-      {#if statisticsEnabled}
-        <SettingsItemGroup
-          inputId="setting-tracker-auto-pause"
-          title="Pause tracking automatically"
-          tooltip={trackerAutoPauseTooltip}
-        >
-          <select
-            id="setting-tracker-auto-pause"
-            class={selectClasses}
-            bind:value={trackerAutoPause}
-          >
-            <option value={TrackerAutoPause.OFF}>Off</option>
-            <option value={TrackerAutoPause.MODERATE}>Moderate</option>
-            <option value={TrackerAutoPause.STRICT}>Strict</option>
-          </select>
-        </SettingsItemGroup>
-        <SettingsItemGroup
-          inputId="setting-tracker-auto-start-time"
-          title="Auto-start delay (seconds)"
-          tooltip={'Time in seconds without a change to the character count after which the tracker will initially auto start (0 = disabled, higher value recommended to avoid racing conditions)'}
-        >
-          <input
-            id="setting-tracker-auto-start-time"
-            type="number"
-            class={inputClasses}
-            step="1"
-            min="0"
-            bind:value={trackerAutoStartTime}
-            onblur={() => {
-              const newValue = Number.parseFloat(`${trackerAutoStartTime ?? 0}`);
-
-              if (isNaN(newValue) || newValue < 1) {
-                trackerAutoStartTime = 0;
-              }
-            }}
-          />
-        </SettingsItemGroup>
-        <SettingsItemGroup
-          inputId="setting-tracker-idle-time-in-min"
-          title="Pause after inactivity (minutes)"
-          tooltip={'Time in minutes after which the tracker will auto pause without page interaction (0 = disabled, max 12h)'}
-        >
-          <input
-            id="setting-tracker-idle-time-in-min"
-            type="number"
-            class={inputClasses}
-            step="0.5"
-            min="0"
-            bind:value={trackerIdleTimeInMin}
-            onblur={() => {
-              if (!trackerIdleTimeInMin || trackerIdleTimeInMin < 0) {
-                trackerIdleTime = 0;
-              } else if (trackerIdleTimeInMin > 43200) {
-                trackerIdleTime = 900;
-              } else {
-                trackerIdleTime = Math.floor(trackerIdleTimeInMin * 60);
-              }
-            }}
-          />
-        </SettingsItemGroup>
-        <SettingsItemGroup
-          inputId="setting-tracker-forward-skip-threshold"
-          title="Forward jump limit (characters)"
-          tooltip={'Amount of positive characters passed between a tick after which a threshold action is triggered (0 = disabled)'}
-        >
-          <input
-            id="setting-tracker-forward-skip-threshold"
-            type="number"
-            class={inputClasses}
-            step="1"
-            min="0"
-            bind:value={trackerForwardSkipThreshold}
-            onblur={() => {
-              if (trackerForwardSkipThreshold === 0) {
-                trackerForwardSkipThreshold = 0;
-              } else if (!trackerForwardSkipThreshold || trackerForwardSkipThreshold < 0) {
-                trackerForwardSkipThreshold = 2700;
-              }
-            }}
-          />
-        </SettingsItemGroup>
-        <SettingsItemGroup
-          inputId="setting-tracker-backward-skip-threshold"
-          title="Backward jump limit (characters)"
-          tooltip={'Amount of negative characters passed between a tick after which a threshold action is triggered (0 = disabled)'}
-        >
-          <input
-            id="setting-tracker-backward-skip-threshold"
-            type="number"
-            class={inputClasses}
-            step="1"
-            bind:value={trackerBackwardSkipThreshold}
-            onblur={() => {
-              if (trackerBackwardSkipThreshold < 0) {
-                trackerBackwardSkipThreshold = Math.abs(trackerBackwardSkipThreshold);
-              } else if (trackerBackwardSkipThreshold === 0) {
-                trackerBackwardSkipThreshold = 0;
-              } else if (!trackerBackwardSkipThreshold) {
-                trackerBackwardSkipThreshold = 2700;
-              }
-            }}
-          />
-        </SettingsItemGroup>
-        {#if trackerForwardSkipThreshold || trackerBackwardSkipThreshold}
-          <SettingsItemGroup
-            inputId="setting-tracker-skip-threshold-action"
-            title="When a jump exceeds the limit"
-            tooltip={`Determines what action will be executed in case a skip threshold was triggered`}
-          >
-            <select
-              id="setting-tracker-skip-threshold-action"
-              class={selectClasses}
-              bind:value={trackerSkipThresholdAction}
-            >
-              <option value={TrackerSkipThresholdAction.IGNORE}>Ignore</option>
-              <option value={TrackerSkipThresholdAction.PAUSE}>Pause tracker</option>
-            </select>
-          </SettingsItemGroup>
-        {/if}
-        {#if trackerAutoPause !== TrackerAutoPause.OFF}
-          <SettingsItemGroup
-            title="Keep tracking during Yomitan lookups"
-            tooltip="When enabled, the tracker keeps running while a detected Yomitan popup is open. Detection works when Yomitan’s Secure Container setting is off."
-            bind:checked={trackerPopupDetection}
-          />
-        {/if}
-        {#if trackerIdleTime > 0}
-          <SettingsItemGroup
-            title="Subtract idle time"
-            tooltip={`If enabled attempts to rollback statistics by subtracting the idled time value back from the session`}
-            bind:checked={adjustStatisticsAfterIdleTime}
-          />
-        {/if}
-      {/if}
-      <SettingsItemGroup
-        inputId="setting-start-day-hours-for-tracker"
-        title={`Reading day starts at ${startOfDayHours}`}
-        tooltip={'Determines at which time a new day starts.\nData before this point will be counted towards the previous day'}
-      >
-        <input
-          id="setting-start-day-hours-for-tracker"
-          type="range"
-          step="1"
-          min="0"
-          max="23"
-          class={inputClasses}
-          bind:value={startDayHoursForTracker}
-        />
-      </SettingsItemGroup>
-    </SettingsSection>
-    <SettingsSection title="Book completion and history">
-      <SettingsItemGroup
-        title="Keep statistics when removing a book"
-        tooltip={'Determines if local statistics will be deleted or not when removing a local book copy'}
-        bind:checked={keepLocalStatisticsOnDeletion}
-      >
-        <div class="flex items-center">
-          <div
-            tabindex="0"
-            role="button"
-            class="ml-4 hover:underline"
-            onclick={() => {
-              showSpinner = true;
-              database
-                .clearZombieStatistics()
-                .catch(({ message }) =>
-                  dialogManager.dialogs$.next([
-                    {
-                      component: MessageDialog,
-                      props: {
-                        title: 'Error',
-                        message: `Could not clear statistics for removed books: ${message}`
-                      }
-                    }
-                  ])
-                )
-                .finally(() => (showSpinner = false));
-            }}
-            onkeyup={() => {}}
-          >
-            Clear statistics for removed books
-          </div>
-        </div>
-      </SettingsItemGroup>
-      <SettingsItemGroup
-        title="Use latest completion date"
-        tooltip={`Determines if only the first Book Completion will be tracked or if it always updates to the latest one`}
-        bind:checked={overwriteBookCompletion}
-      />
-      {#if statisticsEnabled}
-        <SettingsItemGroup
-          title="Show tracker when finishing a book"
-          bind:checked={openTrackerOnCompletion}
-        />
-        <SettingsItemGroup
-          title="Count remaining characters when finishing"
-          tooltip={`Determines if the missing amount of characters between the current position and the book total will be added to the statistics or not`}
-          bind:checked={addCharactersOnCompletion}
-        />
-      {/if}
-    </SettingsSection>
-    {#if statisticsEnabled}
-      <SettingsReadingGoals
-        storageSources={$storageSources$}
-        onSpinner={(show) => (showSpinner = show)}
-      />
-    {/if}
-    <SettingsSection title="Sync">
-      <SettingsItemGroup
-        inputId="setting-statistics-merge-mode"
-        title="Statistics sync"
-        tooltip={`Determines if statistics will be merged entry by entry or replaced completely on a sync`}
-      >
-        <select
-          id="setting-statistics-merge-mode"
-          class={selectClasses}
-          bind:value={statisticsMergeMode}
-        >
-          <option value={MergeMode.MERGE}>Merge</option>
-          <option value={MergeMode.REPLACE}>Replace</option>
-        </select>
-      </SettingsItemGroup>
-      <SettingsItemGroup
-        inputId="setting-reading-goals-merge-mode"
-        title="Reading goal sync"
-        tooltip={`Determines if reading goals will be merged entry by entry or replaced completely on a sync`}
-      >
-        <select
-          id="setting-reading-goals-merge-mode"
-          class={selectClasses}
-          bind:value={readingGoalsMergeMode}
-        >
-          <option value={MergeMode.MERGE}>Merge</option>
-          <option value={MergeMode.REPLACE}>Replace</option>
-        </select>
-      </SettingsItemGroup>
-    </SettingsSection>
-  {/if}
-  {#if showSpinner}
-    <div class="tap-highlight-transparent fixed inset-0 bg-black/[.2]"></div>
-    <div class="fixed inset-0 flex h-full w-full items-center justify-center text-7xl">
-      <Fa icon={faSpinner} spin />
-    </div>
   {/if}
 </div>

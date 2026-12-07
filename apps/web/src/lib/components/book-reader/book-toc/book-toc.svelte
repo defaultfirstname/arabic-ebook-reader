@@ -6,22 +6,18 @@
     tocIsOpen$,
     type SectionWithProgress
   } from '#lib/components/book-reader/book-toc/book-toc';
-  import { isTrackerPaused$ } from '#lib/components/book-reader/book-reading-tracker/book-reading-tracker';
   import { dialogManager } from '#lib/data/dialog-manager';
-  import { PAGE_CHANGE } from '#lib/data/events';
-  import { skipKeyDownListener$, statisticsEnabled$ } from '#lib/data/store';
+  import { skipKeyDownListener$ } from '#lib/data/store';
   import { dummyFn, getWeightedAverage } from '#lib/functions/utils';
-  import { debounceTime, fromEvent, merge, take } from 'rxjs';
   import { onMount } from 'svelte';
   import Fa from 'svelte-fa';
 
   interface Props {
     sectionData?: SectionWithProgress[];
     exploredCharCount?: number;
-    wasTrackerPaused: boolean;
   }
 
-  let { sectionData = [], exploredCharCount = 0, wasTrackerPaused }: Props = $props();
+  let { sectionData = [], exploredCharCount = 0 }: Props = $props();
 
   let [chapters, currentChapterIndex, referenceId] = $derived.by(
     (): ReturnType<typeof getChapterData> =>
@@ -82,22 +78,9 @@
   }
 
   function goToChapter(chapterId: string, closeToc = false) {
-    const nextChapter = chapters.find((chapter) => chapter.reference === chapterId);
-    const hasCharacterChange = exploredCharCount !== nextChapter?.startCharacter;
-
-    if ($statisticsEnabled$ && closeToc && hasCharacterChange && !wasTrackerPaused) {
-      merge(fromEvent(document, PAGE_CHANGE))
-        .pipe(debounceTime(200), take(1))
-        .subscribe(() => {
-          if (closeToc) {
-            closeTocMenu();
-          }
-        });
-    }
-
     nextChapter$.next(chapterId);
 
-    if ((!hasCharacterChange || !$statisticsEnabled$ || wasTrackerPaused) && closeToc) {
+    if (closeToc) {
       closeTocMenu();
     }
   }
@@ -105,10 +88,6 @@
   function closeTocMenu() {
     tocIsOpen$.next(false);
     dialogManager.dialogs$.next([]);
-
-    if ($statisticsEnabled$ && !wasTrackerPaused) {
-      isTrackerPaused$.next(false);
-    }
   }
   let prevChapterAvailable = $derived(currentChapterIndex > 0);
   let nextChapterAvailable = $derived(currentChapterIndex < chapters.length - 1);

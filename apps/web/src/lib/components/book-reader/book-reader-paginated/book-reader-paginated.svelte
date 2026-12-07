@@ -73,7 +73,6 @@
     showCustomReadingPoint: boolean;
     onBookmark: () => void;
     onContentChange: (content: HTMLElement) => void;
-    onTrackerPause: () => void;
   }
 
   let {
@@ -110,8 +109,7 @@
     customReadingPointRange = $bindable(),
     showCustomReadingPoint = $bindable(),
     onBookmark,
-    onContentChange,
-    onTrackerPause
+    onContentChange
   }: Props = $props();
 
   let scrollEl = $state<HTMLElement>();
@@ -304,31 +302,6 @@
 
       if (currentSection !== targetSection) {
         document.dispatchEvent(new CustomEvent(SECTION_CHANGE));
-      }
-    } else if (detail.type === 'pauseTracker') {
-      const targetSection = getTargetSection(detail.selector);
-
-      if (targetSection === -1) {
-        return;
-      }
-
-      if (targetSection !== sectionIndex$.getValue()) {
-        onTrackerPause();
-        return;
-      }
-
-      const scrollPos = getTargetScrollPos(calculator, detail.selector);
-
-      if (scrollPos < 0) {
-        return;
-      }
-
-      const currentScrollPos = calculator.getScrollPosByCharCount(
-        calculator.calcExploredCharCount(customReadingPointRange)
-      );
-
-      if (scrollPos !== currentScrollPos) {
-        onTrackerPause();
       }
     }
   }

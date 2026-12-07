@@ -12,7 +12,6 @@
   import MessageDialog from '#lib/components/message-dialog.svelte';
   import { importPdfBook } from '#lib/components/pdf-viewer/import-pdf-book';
   import { getBookHref, getBookKey } from '#lib/data/book-reference';
-  import { preFilteredTitlesForStatistics$ } from '#lib/components/statistics/statistics-types';
   import { pxScreen } from '#lib/css-classes';
   import { dialogManager } from '#lib/data/dialog-manager';
   import { pagePath } from '#lib/data/env';
@@ -25,7 +24,6 @@
   import {
     booklistSortOptions$,
     cacheStorageData$,
-    confirmStatisticsDeletion$,
     database,
     fileCountData$,
     hideExternalReadHint$,
@@ -524,77 +522,6 @@
     ]);
   }
 
-  async function onDeleteStatistics() {
-    const titles = eligibleBooks.map((book) => book.title);
-    if (!titles.length) return;
-
-    let wasCanceled = false;
-
-    if ($confirmStatisticsDeletion$) {
-      wasCanceled = await new Promise((resolver) => {
-        dialogManager.dialogs$.next([
-          {
-            component: ConfirmDialog,
-            props: {
-              dialogHeader: 'Delete Data',
-              dialogMessage: `This will delete all Statistics for the selected ${pluralize(
-                titles.length,
-                'Title',
-                false
-              )} (which may include start and/or completion Data)\n\nExecute a one time Sync with an export behavior of "replace" and/or statistics merge mode of "replace" to apply deletions to other devices`,
-              contentStyles: 'white-space: pre-line;',
-              resolver
-            }
-          }
-        ]);
-      });
-    }
-
-    if (wasCanceled) {
-      return;
-    }
-
-    cancelTooltip = `Cancels the current Process`;
-
-    initializeReplicationProgressData();
-
-    const limiter = pLimit(1);
-    const tasks: Promise<void>[] = [];
-
-    let failed = 0;
-
-    replicationProgress$.next({ progressBase: 1, maxProgress: titles.length });
-
-    titles.forEach((title) => {
-      tasks.push(
-        limiter(async () => {
-          try {
-            throwIfAborted(cancelSignal);
-            await database.deleteStatisticEntries([title], true);
-
-            replicationProgress$.next({ progressToAdd: 1 });
-          } catch (error) {
-            handleErrorDuringReplication(error, `Error on deleting statistics for ${title}: `, [
-              limiter
-            ]);
-
-            failed += 1;
-          }
-        })
-      );
-    });
-
-    await Promise.all(tasks).catch(() => {});
-
-    resetProgress();
-
-    if (failed) {
-      const errorMessage = `Unable to delete statistics of ${pluralize(failed, 'Title')}`;
-
-      showError('Deletion Failed', errorMessage, errorMessage);
-    }
-  }
-
   function updateProgress(replicationProgressData: ReplicationProgress) {
     if (cancelSignal.aborted) {
       return;
@@ -699,7 +626,6 @@
   <BookManagerHeader
     hasBookOpened={!!$lastItem$}
     selectedCount={selectedBooks.length}
-    hasEligibleSelection={!!eligibleBooks.length}
     hasBooks={!!$bookCards$?.length}
     {cancelTooltip}
     {replicationProgress}
@@ -717,12 +643,6 @@
         replicationProgressRemaining = 'Canceling ...';
       }
     }}
-    onSelectionToStatistics={() => {
-      $preFilteredTitlesForStatistics$ = new Set(eligibleBooks.map((book) => book.title));
-
-      goto(`${pagePath}${mergeEntries.STATISTICS.routeId}`);
-    }}
-    {onDeleteStatistics}
     {onReplicateData}
     {onImportBackup}
   />

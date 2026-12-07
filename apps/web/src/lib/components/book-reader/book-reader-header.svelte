@@ -33,7 +33,6 @@
     onShowCustomReadingPoint: () => void;
     onSetCustomReadingPoint: () => void;
     onResetCustomReadingPoint: () => void;
-    onStatisticsClick: () => void;
     onReaderImageGalleryClick: () => void;
     onSettingsClick: () => void;
     onBookManagerClick: () => void;
@@ -56,7 +55,6 @@
     onShowCustomReadingPoint,
     onSetCustomReadingPoint,
     onResetCustomReadingPoint,
-    onStatisticsClick,
     onReaderImageGalleryClick,
     onSettingsClick,
     onBookManagerClick,
@@ -78,7 +76,6 @@
   let customReadingPointMenuElm = $state<ReturnType<typeof Popover>>();
 
   let menuItems = $derived([
-    mergeEntries.STATISTICS,
     ...(hasText ? [mergeEntries.JUMP_TO_POSITION] : []),
     ...($readerImageGalleryPictures$.length ? [mergeEntries.READER_IMAGE_GALLERY] : []),
     mergeEntries.SETTINGS,
@@ -195,9 +192,7 @@
       disableRouteNavigation
       items={menuItems}
       onAction={(detail) => {
-        if (detail === mergeEntries.STATISTICS.label) {
-          onStatisticsClick();
-        } else if (detail === mergeEntries.JUMP_TO_POSITION.label) {
+        if (detail === mergeEntries.JUMP_TO_POSITION.label) {
           onJumpClick();
         } else if (detail === mergeEntries.READER_IMAGE_GALLERY.label) {
           onReaderImageGalleryClick();

@@ -33,7 +33,7 @@ import {
 import { lastReadingGoalsModified$, readingGoal$, syncTarget$ } from '#lib/data/store';
 
 import type { BaseStorageHandler } from '#lib/data/storage/handler/base-handler';
-import type { BookStatistic } from '#lib/components/statistics/statistics-types';
+import { getDefaultStatistic, type BookStatistic } from '#lib/data/legacy-statistics';
 import type BooksDb from '#lib/data/database/books-db/versions/books-db';
 import type { IDBPDatabase } from 'idb';
 import LogReportDialog from '#lib/components/log-report-dialog.svelte';
@@ -41,7 +41,6 @@ import { MergeMode } from '#lib/data/merge-mode';
 import MessageDialog from '#lib/components/message-dialog.svelte';
 import { ReplicationSaveBehavior } from '#lib/functions/replication/replication-options';
 import { dialogManager } from '#lib/data/dialog-manager';
-import { getDefaultStatistic } from '#lib/components/book-reader/book-reading-tracker/book-reading-tracker';
 import { listLibraryBooks } from '#lib/data/storage/storage-handler-factory';
 import { handleErrorDuringReplication } from '#lib/functions/replication/error-handler';
 import { iffBrowser } from '#lib/functions/rxjs/iff-browser';

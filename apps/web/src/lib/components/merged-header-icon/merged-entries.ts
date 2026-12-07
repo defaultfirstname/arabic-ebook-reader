@@ -6,7 +6,6 @@
 
 import {
   faBug,
-  faChartLine,
   faCog,
   faFileArrowUp,
   faFileZipper,
@@ -23,12 +22,6 @@ export const mergeEntries = {
     label: 'Settings',
     icon: faCog,
     title: 'Go to Reader Settings'
-  },
-  STATISTICS: {
-    routeId: '/statistics',
-    label: 'Statistics',
-    icon: faChartLine,
-    title: 'Go to Statistics'
   },
   JUMP_TO_POSITION: {
     routeId: '',

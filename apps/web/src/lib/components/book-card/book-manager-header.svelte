@@ -39,8 +39,6 @@
   import {
     faArrowDownShortWide,
     faArrowDownWideShort,
-    faCalendarXmark,
-    faChartLine,
     faCircleXmark,
     faCloudArrowUp,
     faSortDown,
@@ -59,14 +57,11 @@
     onBackToBookClick: () => void;
     onFilesChange: (detail: FileList) => void;
     onImportBackup: (detail: File) => void;
-    onSelectionToStatistics: () => void;
-    onDeleteStatistics: () => void;
     onReplicateData: () => void;
     onCancelReplication: () => void;
     hasBookOpened: boolean;
     selectMode: boolean;
     selectedCount: number;
-    hasEligibleSelection: boolean;
     hasBooks: boolean;
     cancelTooltip: string;
     replicationProgress: number;
@@ -81,14 +76,11 @@
     onBackToBookClick,
     onFilesChange,
     onImportBackup,
-    onSelectionToStatistics,
-    onDeleteStatistics,
     onReplicateData,
     onCancelReplication,
     hasBookOpened,
     selectMode = $bindable(),
     selectedCount,
-    hasEligibleSelection,
     hasBooks,
     cancelTooltip,
     replicationProgress,
@@ -470,12 +462,7 @@
             out:scale={outAnimationParams}
           >
             <MergedHeaderIcon
-              items={[
-                mergeEntries.MANAGE,
-                mergeEntries.STATISTICS,
-                mergeEntries.SETTINGS,
-                mergeEntries.BUG_REPORT
-              ]}
+              items={[mergeEntries.MANAGE, mergeEntries.SETTINGS, mergeEntries.BUG_REPORT]}
               onAction={(detail) => {
                 if (detail === mergeEntries.BUG_REPORT.label) {
                   onBugReportClick();
@@ -492,46 +479,18 @@
         {/if}
 
         {#if selectedCount > 0}
-          {#if selectedCount > 0}
-            <div
-              tabindex="0"
-              role="button"
-              title="Open Export Menu"
-              class="transform-gpu {baseIconClasses}"
-              in:scale={inAnimationParams}
-              out:scale={outAnimationParams}
-              onclick={() => onReplicateData()}
-              onkeyup={dummyFn}
-            >
-              <Fa icon={faCloudArrowUp} />
-            </div>
-            {#if hasEligibleSelection && $storageSource$ === StorageKey.BROWSER}
-              <div
-                tabindex="0"
-                role="button"
-                title="Go to Statistics"
-                class="transform-gpu {baseIconClasses}"
-                in:scale={inAnimationParams}
-                out:scale={outAnimationParams}
-                onclick={() => onSelectionToStatistics()}
-                onkeyup={dummyFn}
-              >
-                <Fa icon={faChartLine} />
-              </div>
-              <div
-                tabindex="0"
-                role="button"
-                title="Delete Statistics for selected Books"
-                class="transform-gpu {baseIconClasses}"
-                in:scale={inAnimationParams}
-                out:scale={outAnimationParams}
-                onclick={() => onDeleteStatistics()}
-                onkeyup={dummyFn}
-              >
-                <Fa icon={faCalendarXmark} />
-              </div>
-            {/if}
-          {/if}
+          <div
+            tabindex="0"
+            role="button"
+            title="Open Export Menu"
+            class="transform-gpu {baseIconClasses}"
+            in:scale={inAnimationParams}
+            out:scale={outAnimationParams}
+            onclick={() => onReplicateData()}
+            onkeyup={dummyFn}
+          >
+            <Fa icon={faCloudArrowUp} />
+          </div>
           <div
             tabindex="0"
             role="button"

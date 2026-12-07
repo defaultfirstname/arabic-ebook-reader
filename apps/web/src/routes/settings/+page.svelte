@@ -6,8 +6,6 @@
   import SettingsHeader from '#lib/components/settings/settings-header.svelte';
   import { pxScreen } from '#lib/css-classes';
   import {
-    addCharactersOnCompletion$,
-    adjustStatisticsAfterIdleTime$,
     autoBookmark$,
     autoBookmarkTime$,
     autoPositionOnResize$,
@@ -31,11 +29,7 @@
     importHTMLFixMode$,
     lineHeight$,
     manualBookmark$,
-    keepLocalStatisticsOnDeletion$,
-    openTrackerOnCompletion$,
-    overwriteBookCompletion$,
     pageColumns$,
-    pauseTrackerOnCustomPointChange$,
     prioritizeReaderStyles$,
     replicationSaveBehavior$,
     restrictImportFixToAnchor$,
@@ -46,23 +40,12 @@
     showFooterChapterCharacterCounter$,
     showFooterChapterPercentage$,
     showExternalPlaceholder$,
-    startDayHoursForTracker$,
-    statisticsEnabled$,
-    statisticsMergeMode$,
     swipeThreshold$,
     textIndentation$,
     textMarginMode$,
     textMarginValue$,
     theme$,
-    trackerAutoPause$,
-    trackerBackwardSkipThreshold$,
-    trackerForwardSkipThreshold$,
-    trackerAutostartTime$,
-    trackerIdleTime$,
-    trackerPopupDetection$,
-    trackerSkipThresholdAction$,
     viewMode$,
-    readingGoalsMergeMode$,
     hideSpoilerImageMode$
   } from '#lib/data/store';
   import { mergeEntries } from '#lib/components/merged-header-icon/merged-entries';
@@ -170,7 +153,6 @@
       bind:disableWheelNavigation={$disableWheelNavigation$}
       bind:autoPositionOnResize={$autoPositionOnResize$}
       bind:avoidPageBreak={$avoidPageBreak$}
-      bind:pauseTrackerOnCustomPointChange={$pauseTrackerOnCustomPointChange$}
       bind:customReadingPointEnabled={$customReadingPointEnabled$}
       bind:selectionToBookmarkEnabled={$selectionToBookmarkEnabled$}
       bind:enableTapEdgeToFlip={$enableTapEdgeToFlip$}
@@ -187,22 +169,6 @@
       bind:replicationSaveBehavior={$replicationSaveBehavior$}
       bind:autoReplication={$autoReplication$}
       bind:showExternalPlaceholder={$showExternalPlaceholder$}
-      bind:keepLocalStatisticsOnDeletion={$keepLocalStatisticsOnDeletion$}
-      bind:overwriteBookCompletion={$overwriteBookCompletion$}
-      bind:startDayHoursForTracker={$startDayHoursForTracker$}
-      bind:statisticsMergeMode={$statisticsMergeMode$}
-      bind:readingGoalsMergeMode={$readingGoalsMergeMode$}
-      bind:statisticsEnabled={$statisticsEnabled$}
-      bind:trackerAutoPause={$trackerAutoPause$}
-      bind:openTrackerOnCompletion={$openTrackerOnCompletion$}
-      bind:addCharactersOnCompletion={$addCharactersOnCompletion$}
-      bind:trackerAutoStartTime={$trackerAutostartTime$}
-      bind:trackerIdleTime={$trackerIdleTime$}
-      bind:trackerForwardSkipThreshold={$trackerForwardSkipThreshold$}
-      bind:trackerBackwardSkipThreshold={$trackerBackwardSkipThreshold$}
-      bind:trackerSkipThresholdAction={$trackerSkipThresholdAction$}
-      bind:trackerPopupDetection={$trackerPopupDetection$}
-      bind:adjustStatisticsAfterIdleTime={$adjustStatisticsAfterIdleTime$}
     />
   </div>
   <footer class="mx-auto mt-8 flex max-w-5xl flex-wrap gap-x-4 gap-y-2 text-sm text-app-muted">

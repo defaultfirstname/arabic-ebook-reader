@@ -76,7 +76,6 @@
     customReadingPointScrollOffset: number;
     onBookmark: () => void;
     onContentChange: (content: HTMLElement) => void;
-    onTrackerPause: () => void;
   }
 
   let {
@@ -116,8 +115,7 @@
     customReadingPointTop = $bindable(),
     customReadingPointScrollOffset = $bindable(),
     onBookmark,
-    onContentChange,
-    onTrackerPause
+    onContentChange
   }: Props = $props();
 
   let allowDisplay = $state(false);
@@ -273,11 +271,6 @@
             : 0),
         behavior: detail.scrollBehavior || 'instant'
       });
-    } else if (
-      detail.type === 'pauseTracker' &&
-      needScroll(detail.selector, detail.scrollMode).scroll
-    ) {
-      onTrackerPause();
     }
   }
 

@@ -6,7 +6,6 @@
     fromEvent,
     map,
     merge,
-    NEVER,
     of,
     ReplaySubject,
     share,
@@ -23,7 +22,7 @@
   import { fly } from 'svelte/transition';
   import { browser } from '$app/env';
   import { afterNavigate, goto } from '$app/navigation';
-  import { faCloudBolt, faPause, faPlay, faSpinner } from '@fortawesome/free-solid-svg-icons';
+  import { faCloudBolt, faSpinner } from '@fortawesome/free-solid-svg-icons';
   import BookReader from '#lib/components/book-reader/book-reader.svelte';
   import type {
     AutoScroller,
@@ -59,7 +58,6 @@
     textMarginMode$,
     textMarginValue$,
     theme$,
-    trackerAutostartTime$,
     viewMode$,
     selectionToBookmarkEnabled$,
     lineHeight$,
@@ -71,13 +69,11 @@
     confirmClose$,
     horizontalCustomReadingPosition$,
     customReadingPointEnabled$,
-    statisticsEnabled$,
     statisticsMergeMode$,
     isOnline$,
     manualBookmark$,
     customThemes$,
     readingGoalsMergeMode$,
-    pauseTrackerOnCustomPointChange$,
     hideSpoilerImageMode$,
     showCharacterCounter$,
     showPercentage$
@@ -91,11 +87,6 @@
   } from '#lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery';
   import BookReaderImageGallery from '#lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery.svelte';
   import {
-    isTrackerMenuOpen$,
-    isTrackerPaused$
-  } from '#lib/components/book-reader/book-reading-tracker/book-reading-tracker';
-  import BookReadingTracker from '#lib/components/book-reader/book-reading-tracker/book-reading-tracker.svelte';
-  import {
     getChapterData,
     nextChapter$,
     sectionList$,
@@ -107,7 +98,6 @@
   import ConfirmDialog from '#lib/components/confirm-dialog.svelte';
   import NumberDialog from '#lib/components/number-dialog.svelte';
   import { mergeEntries } from '#lib/components/merged-header-icon/merged-entries';
-  import { preFilteredTitlesForStatistics$ } from '#lib/components/statistics/statistics-types';
   import {
     currentDbVersion,
     type BooksDbBookData,
@@ -140,7 +130,6 @@
   import { replicateData } from '#lib/functions/replication/replicator';
   import { reduceToEmptyString } from '#lib/functions/rxjs/reduce-to-empty-string';
   import { takeWhenBrowser } from '#lib/functions/rxjs/take-when-browser';
-  import { multiClickHandler } from '#lib/functions/multi-click-handler';
   import {
     executeReplicate$,
     type ReplicationContext
@@ -190,11 +179,6 @@
   let storedExploredCharacter = $state(0);
   let hasBookmarkData = $state(false);
   let blockDataUpdates = $state(false);
-  let trackerElm = $state<ReturnType<typeof BookReadingTracker>>();
-  let showTrackerIcon = $state(false);
-  let wasTrackerPaused = $state(true);
-  let frozenPosition = $state(-1);
-  let skipFirstFreezeChange = false;
   let bookCompleted = $state(false);
   let confettiWidthModifier = $state(36);
   let confettiMaxRuns = $state(0);
@@ -381,7 +365,7 @@
     };
   });
 
-  // Chapter updates can arrive before the header or tracker menu reads them.
+  // Chapter updates can arrive before the header reads them.
   let sectionData = $state.raw<SectionWithProgress[]>([]);
   const sectionProgressSubscription = iffBrowser(() => sectionProgress$).subscribe((progress) => {
     sectionData = [...progress.values()];
@@ -407,18 +391,6 @@
   const replicator$ = executeReplicate$.pipe(
     auditTime(60000),
     switchMap(() => executeReplication()),
-    reduceToEmptyString()
-  );
-
-  const autoStartTracker$ = iffBrowser(() =>
-    $statisticsEnabled$ && $trackerAutostartTime$ > 0 ? fromEvent(document, PAGE_CHANGE) : NEVER
-  ).pipe(
-    debounceTime($trackerAutostartTime$ * 1000),
-    take(1),
-    tap(() => {
-      wasTrackerPaused = false;
-      isTrackerPaused$.next(wasTrackerPaused);
-    }),
     reduceToEmptyString()
   );
 
@@ -474,26 +446,6 @@
     return event;
   }
 
-  function trackerSingleClickHandler() {
-    if (!statisticsEnabled$) {
-      return;
-    }
-
-    wasTrackerPaused = $isTrackerPaused$;
-    isTrackerPaused$.next(true);
-    isTrackerMenuOpen$.next(true);
-  }
-
-  function trackerDblClickHandler() {
-    if (!statisticsEnabled$) {
-      return;
-    }
-
-    dialogManager.dialogs$.next([]);
-    wasTrackerPaused = !$isTrackerPaused$;
-    isTrackerPaused$.next(wasTrackerPaused);
-  }
-
   async function handleJump() {
     const dataId = getBookIdSync();
 
@@ -501,7 +453,6 @@
       return;
     }
 
-    pauseTracker();
     skipKeyDownListener$.next(true);
 
     const target = await new Promise<number | undefined>((resolver) => {
@@ -521,11 +472,8 @@
     skipKeyDownListener$.next(false);
 
     if (typeof target !== 'number') {
-      restartTrackerAfterCharacterChangeOrTime(1);
       return;
     }
-
-    restartTrackerAfterCharacterChangeOrTime(1000);
 
     bookmarkManager.scrollToBookmark(
       {
@@ -544,15 +492,9 @@
     }
 
     const wasAutoscrollerEnabled = autoScroller?.wasAutoScrollerEnabled$.getValue();
-    const wasTrackerPausedBefore = $statisticsEnabled$ ? $isTrackerPaused$ : true;
 
     showHeader = false;
     autoScroller?.off();
-
-    if ($statisticsEnabled$) {
-      wasTrackerPaused = true;
-      isTrackerPaused$.next(true);
-    }
 
     const wasCanceled = await new Promise((resolver) => {
       dialogManager.dialogs$.next([
@@ -568,11 +510,6 @@
     });
 
     if (wasCanceled) {
-      if ($statisticsEnabled$ && !wasTrackerPausedBefore) {
-        wasTrackerPaused = false;
-        $isTrackerPaused$ = false;
-      }
-
       if (wasAutoscrollerEnabled) {
         autoScroller?.toggle();
       }
@@ -630,19 +567,6 @@
       navigator.clipboard.writeText(currentProgress);
     } catch (error: any) {
       logger.error(`Error writing Progress to Clipboard: ${error.message}`);
-    }
-  }
-
-  function freezeTrackerPosition() {
-    if (!$statisticsEnabled$) {
-      return;
-    }
-
-    if (frozenPosition > -1) {
-      frozenPosition = -1;
-    } else {
-      skipFirstFreezeChange = true;
-      frozenPosition = exploredCharCount;
     }
   }
 
@@ -866,9 +790,7 @@
       autoScroller,
       pageManager,
       changeChapter,
-      handleSetCustomReadingPoint,
-      trackerDblClickHandler,
-      freezeTrackerPosition
+      handleSetCustomReadingPoint
     );
 
     if (!result) return;
@@ -921,10 +843,6 @@
     const data = await bookmarkData;
     if (!data || !bookmarkManager) return;
 
-    if (data.exploredCharCount !== exploredCharCount) {
-      pauseTracker(true);
-    }
-
     bookmarkManager.scrollToBookmark(data, customReadingPointScrollOffset);
   }
 
@@ -956,10 +874,6 @@
 
     if (!nextChapter) {
       return;
-    }
-
-    if (nextChapter.startCharacter !== exploredCharCount) {
-      pauseTracker(true);
     }
 
     nextChapter$.next(nextChapter.reference);
@@ -1086,8 +1000,6 @@
       await tick();
 
       autoScroller?.off();
-      wasTrackerPaused = true;
-      isTrackerPaused$.next(true);
 
       if ($confirmClose$ && storedExploredCharacter !== exploredCharCount) {
         const wasCanceled = await new Promise((resolver) => {
@@ -1121,21 +1033,6 @@
 
       if (!$manualBookmark$) {
         await bookmarkPage();
-      }
-
-      if ($statisticsEnabled$ && trackerElm) {
-        // Tracking is optional: its save failures must not interrupt reader exit.
-        try {
-          const [hadError, updated] = await trackerElm.flushUpdates(true);
-
-          if (hadError) {
-            logger.warn('Could not save reading statistics before leaving the reader');
-          } else if (updated) {
-            scheduleReplication(StorageDataType.STATISTICS);
-          }
-        } catch (error: unknown) {
-          logger.warn('Could not save reading statistics before leaving the reader', error);
-        }
       }
 
       dialogManager.dialogs$.next([]);
@@ -1178,10 +1075,6 @@
     }
 
     autoScroller?.off();
-
-    if ($pauseTrackerOnCustomPointChange$) {
-      pauseTracker();
-    }
 
     if (isPaginated) {
       customReadingPointTop = window.innerHeight / 2 - 2;
@@ -1233,10 +1126,6 @@
               horizontalCustomReadingPosition$.next(newPercentage);
               customReadingPoint = newPercentage;
             }
-
-            if ($pauseTrackerOnCustomPointChange$) {
-              restartTrackerAfterCharacterChangeOrTime(1000);
-            }
           });
         } else {
           const insideXBound =
@@ -1251,30 +1140,6 @@
             customReadingPointTop = event.y;
           }
         }
-      });
-  }
-
-  function pauseTracker(restartAfterCharacterChange = false) {
-    if ($statisticsEnabled$ && !$isTrackerPaused$) {
-      wasTrackerPaused = false;
-      $isTrackerPaused$ = true;
-
-      if (restartAfterCharacterChange) {
-        restartTrackerAfterCharacterChangeOrTime();
-      }
-    }
-  }
-
-  function restartTrackerAfterCharacterChangeOrTime(timerAmount = 0) {
-    if (!$statisticsEnabled$ || wasTrackerPaused) {
-      return;
-    }
-
-    merge(fromEvent(document, PAGE_CHANGE), timerAmount ? timer(timerAmount) : NEVER)
-      .pipe(debounceTime(200), take(1))
-      .subscribe(() => {
-        wasTrackerPaused = false;
-        $isTrackerPaused$ = false;
       });
   }
 
@@ -1321,7 +1186,6 @@
     if (!showCustomReadingPoint) return;
     const element = customReadingPointRange?.endContainer?.parentElement;
     untrack(() => {
-      pauseTracker();
       pulseElement(element, 'add', 1);
     });
     const subscription = fromEvent(document, 'click')
@@ -1329,18 +1193,8 @@
       .subscribe(() => {
         showCustomReadingPoint = false;
         pulseElement(element, 'remove', 1);
-        restartTrackerAfterCharacterChangeOrTime(1);
       });
     return () => subscription.unsubscribe();
-  });
-  $effect(() => {
-    if (frozenPosition !== -1 && exploredCharCount >= frozenPosition) {
-      if (skipFirstFreezeChange) {
-        skipFirstFreezeChange = false;
-      } else {
-        frozenPosition = -1;
-      }
-    }
   });
   let isPaginated = $derived($viewMode$ === ViewMode.Paginated);
   let bookLanguage = $derived($rawBookData$?.language);
@@ -1419,8 +1273,6 @@
       {hasBookmarkData}
       {isBookmarkScreen}
       onTocClick={() => {
-        pauseTracker();
-
         showHeader = false;
         tocIsOpen$.next(true);
       }}
@@ -1434,19 +1286,11 @@
       onResetCustomReadingPoint={() => {
         showHeader = false;
 
-        if ($pauseTrackerOnCustomPointChange$) {
-          pauseTracker();
-        }
-
         if (isPaginated) {
           customReadingPointRange = undefined;
         } else {
           horizontalCustomReadingPosition$.next(0);
           customReadingPoint = 0;
-        }
-
-        if ($pauseTrackerOnCustomPointChange$) {
-          restartTrackerAfterCharacterChangeOrTime(1000);
         }
       }}
       {onFullscreenClick}
@@ -1454,13 +1298,6 @@
       onScrollToBookmarkClick={() => {
         showHeader = false;
         scrollToBookmark();
-      }}
-      onStatisticsClick={() => {
-        if ($rawBookData$) {
-          $preFilteredTitlesForStatistics$ = new Set([$rawBookData$.title]);
-        }
-
-        leaveReader(mergeEntries.STATISTICS.routeId, false);
       }}
       onReaderImageGalleryClick={() => {
         showHeader = false;
@@ -1473,37 +1310,6 @@
 {/if}
 
 {#if $bookData$ && $rawBookData$}
-  {#if $statisticsEnabled$}
-    <BookReadingTracker
-      fontColor="var(--font-color)"
-      backgroundColor="var(--surface-color)"
-      bookTitle={$rawBookData$.title}
-      {sectionData}
-      {frozenPosition}
-      {exploredCharCount}
-      {bookCharCount}
-      {autoScroller}
-      {blockDataUpdates}
-      bind:wasTrackerPaused
-      bind:this={trackerElm}
-      onFreezeCurrentLocation={freezeTrackerPosition}
-      onStatisticsSaved={() => {
-        if (!blockDataUpdates) {
-          scheduleReplication(StorageDataType.STATISTICS);
-        }
-      }}
-      onTrackerAvailable={() => (showTrackerIcon = true)}
-      onTrackerMenuClosed={() => {
-        if (!wasTrackerPaused) {
-          isTrackerPaused$.next(false);
-        }
-
-        isTrackerMenuOpen$.next(false);
-
-        bookCompleted = false;
-      }}
-    />
-  {/if}
   <StyleSheetRenderer styleSheet={$bookData$.styleSheet} />
   <BookReader
     htmlContent={$bookData$.htmlContent}
@@ -1548,11 +1354,9 @@
     bind:customReadingPointRange
     bind:showCustomReadingPoint
     onBookmark={bookmarkPage}
-    onTrackerPause={() => pauseTracker(true)}
   />
   {$textSelector$ ?? ''}
   {$replicator$ ?? ''}
-  {$autoStartTracker$ ?? ''}
 {:else}
   {$leaveIfBookMissing$ ?? ''}
 {/if}
@@ -1562,13 +1366,10 @@
     class="writing-horizontal-tb fixed top-0 left-0 z-[60] flex h-full w-full max-w-xl flex-col justify-between bg-app-surface text-app-text"
     in:fly|local={{ x: -100, duration: 100, easing: quintInOut }}
     use:clickOutside={() => {
-      if ($statisticsEnabled$ && !wasTrackerPaused) {
-        isTrackerPaused$.next(false);
-      }
       tocIsOpen$.next(false);
     }}
   >
-    <BookToc {sectionData} {exploredCharCount} {wasTrackerPaused} />
+    <BookToc {sectionData} {exploredCharCount} />
   </div>
 {/if}
 
@@ -1624,18 +1425,6 @@
   onkeyup={dummyFn}
 >
   <div class="flex h-full">
-    {#if showTrackerIcon}
-      <div
-        role="button"
-        title="Click to open Tracker Menu or Double Click to toggle Tracker"
-        class="flex h-full w-8 items-center justify-center text-sm sm:text-lg"
-        class:text-app-danger={$isTrackerPaused$}
-        class:animate-pulse={frozenPosition > -1}
-        use:multiClickHandler={[trackerSingleClickHandler, trackerDblClickHandler]}
-      >
-        <Fa icon={$isTrackerPaused$ ? faPlay : faPause} />
-      </div>
-    {/if}
     {#if dataToReplicate.length}
       <div
         tabindex="0"
@@ -1645,16 +1434,7 @@
         class:animate-pulse={externalStorageErrors > 1 || isReplicating}
         onclick={(event) => {
           event.stopPropagation();
-          if ($statisticsEnabled$) {
-            wasTrackerPaused = $isTrackerPaused$;
-            isTrackerPaused$.next(true);
-          }
-
-          executeReplication(false).finally(() => {
-            if ($statisticsEnabled$ && !wasTrackerPaused) {
-              isTrackerPaused$.next(false);
-            }
-          });
+          executeReplication(false);
         }}
         onkeyup={dummyFn}
       >
@@ -1705,18 +1485,4 @@
   <BookCompletionConfetti {confettiWidthModifier} {confettiMaxRuns} {window} />
 {/if}
 
-<svelte:window
-  onkeydown={onKeydown}
-  onbeforeunload={handleUnload}
-  onresize={() => {
-    if ($statisticsEnabled$ && !$isTrackerPaused$) {
-      pauseTracker();
-
-      merge(fromEvent(document, PAGE_CHANGE), timer(1000))
-        .pipe(debounceTime(1000), take(1))
-        .subscribe(() => {
-          restartTrackerAfterCharacterChangeOrTime(1000);
-        });
-    }
-  }}
-/>
+<svelte:window onkeydown={onKeydown} onbeforeunload={handleUnload} />

@@ -6,6 +6,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { Buffer } from 'node:buffer';
+import { createEpub, epubTitle, secondChapter } from './fixtures/arabic-book-formats';
 
 const title = 'Reader without statistics';
 const paragraph = 'هذا كتاب للقراءة باللغة العربية. نقرأ صفحة ثم نواصل القراءة.';
@@ -14,6 +15,7 @@ async function openBook(page: Page, tracking: boolean) {
   await page.addInitScript((enabled) => {
     // Match writableBooleanLocalStorageSubject's numeric boolean encoding.
     localStorage.setItem('statisticsEnabled', enabled ? '1' : '0');
+    localStorage.setItem('trackerAutoStartTime', '1');
     localStorage.setItem('addCharactersOnCompletion', '1');
     localStorage.setItem('openTrackerOnCompletion', '1');
     localStorage.setItem('autoBookmark', '0');
@@ -60,22 +62,16 @@ async function readState(page: Page) {
 }
 
 for (const tracking of [false, true]) {
-  test(`completes without statistics updates when tracking is ${tracking ? 'enabled' : 'disabled'}`, async ({
+  test(`completes without tracking when the legacy preference is ${tracking ? 'enabled' : 'disabled'}`, async ({
     page
   }) => {
     await openBook(page, tracking);
-    if (tracking) {
-      await expect(
-        page.getByTitle('Click to open Tracker Menu or Double Click to toggle Tracker', {
-          exact: true
-        })
-      ).toBeVisible();
-    }
+    await expect(
+      page.getByTitle('Click to open Tracker Menu or Double Click to toggle Tracker')
+    ).toHaveCount(0);
     const before = await readState(page);
-    if (!tracking) {
-      expect(before.statistics).toEqual([]);
-      expect(before.modified).toEqual([]);
-    }
+    expect(before.statistics).toEqual([]);
+    expect(before.modified).toEqual([]);
     await page.getByRole('button', { name: 'Show reader controls', exact: true }).click();
     await page.getByTitle('Complete Book', { exact: true }).click();
     await expect(
@@ -95,38 +91,81 @@ for (const tracking of [false, true]) {
   });
 }
 
-test('exits with a saved position when optional statistics storage fails', async ({ page }) => {
-  const warnings: string[] = [];
-  page.on('console', (message) => {
-    if (message.type() === 'warning') warnings.push(message.text());
-  });
+test('legacy tracker settings and shortcuts do not collect activity or block exit', async ({
+  page
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
   await openBook(page, true);
-  const tracker = page.getByTitle('Click to open Tracker Menu or Double Click to toggle Tracker', {
-    exact: true
-  });
-  await expect(tracker).toBeVisible();
   await page.clock.install();
-  await page.keyboard.press('p');
-  await expect(tracker).not.toHaveClass(/text-app-danger/);
-  await page.clock.fastForward(1500);
   await page.evaluate(() => {
     const original = IDBDatabase.prototype.transaction;
     IDBDatabase.prototype.transaction = function (stores, mode, options) {
       const names = typeof stores === 'string' ? [stores] : Array.from(stores);
       if (mode === 'readwrite' && names.includes('statistic')) {
-        throw new DOMException('Simulated statistics storage failure', 'QuotaExceededError');
+        throw new DOMException('Unexpected statistics write', 'QuotaExceededError');
       }
       return original.call(this, stores, mode, options);
     };
   });
+  await page.keyboard.press('p');
+  await page.keyboard.press('f');
   await page.keyboard.press('ArrowLeft');
+  const progress = page.getByTitle('Click to copy Progress', { exact: true });
+  await expect.poll(async () => Number.parseInt(await progress.innerText(), 10)).toBeGreaterThan(0);
+  await page.clock.fastForward(12000);
+  expect((await readState(page)).statistics).toEqual([]);
+  await expect(page.getByTitle('Close Tracker Menu')).toHaveCount(0);
   await page.getByRole('button', { name: 'Show reader controls', exact: true }).click();
+  await expect(page.getByTitle('Go to Statistics')).toHaveCount(0);
   await page.getByTitle('Go to Book Manager', { exact: true }).click();
   await expect(page).toHaveURL(/\/manage$/);
   await expect(page.getByRole('button', { name: title, exact: true })).toBeVisible();
-  await expect(page.getByText('Error updating Statistics', { exact: true })).toBeHidden();
-  expect(warnings.some((message) => message.includes('Could not save reading statistics'))).toBe(
-    true
-  );
-  expect((await readState(page)).bookmarks[0]?.exploredCharCount).toBeGreaterThan(0);
+  const state = await readState(page);
+  expect(state.bookmarks[0]?.exploredCharCount).toBeGreaterThan(0);
+  expect(state.statistics).toEqual([]);
+  expect(state.modified).toEqual([]);
+  expect(errors).toEqual([]);
 });
+
+test('shows only reading/data settings and redirects old statistics links', async ({ page }) => {
+  await page.goto('/settings');
+  const navigation = page.getByRole('navigation', { name: 'Settings', exact: true });
+  await expect(navigation.getByRole('button')).toHaveText(['Reader', 'Data']);
+  await navigation.getByRole('button', { name: 'Data', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Automatic sync', exact: true })).toBeVisible();
+  await expect(page.getByText('Track reading statistics', { exact: true })).toHaveCount(0);
+  await expect(page.getByTitle('Go to Statistics')).toHaveCount(0);
+  await page.goto('/statistics');
+  await expect(page).toHaveURL(/\/manage$/);
+});
+
+for (const mode of ['paginated', 'continuous']) {
+  test('chapter selection closes the TOC and navigates in ' + mode + ' mode', async ({ page }) => {
+    await page.goto('/settings');
+    await page.getByRole('combobox', { name: 'View mode', exact: true }).selectOption(mode);
+    await page.goto('/manage');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Import Files', exact: true }).click();
+    await (
+      await chooser
+    ).setFiles({
+      name: 'chapters.epub',
+      mimeType: 'application/epub+zip',
+      buffer: await createEpub()
+    });
+    await page.getByRole('button', { name: epubTitle, exact: true }).click();
+    await expect(page.locator('.book-content')).toBeVisible();
+    await page.getByRole('button', { name: 'Show reader controls', exact: true }).click();
+    await page.getByTitle('Open Table of Contents', { exact: true }).click();
+    await page.getByTitle('Go to ' + secondChapter, { exact: true }).click();
+    await expect(page.getByTitle('Close Table of Contents')).toHaveCount(0);
+    await expect(
+      page.locator('.book-content').getByText(secondChapter, { exact: true })
+    ).toBeInViewport();
+    await page.keyboard.press('ArrowLeft');
+    await expect(
+      page.getByRole('button', { name: 'Show reader controls', exact: true })
+    ).toBeVisible();
+  });
+}

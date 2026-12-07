@@ -4,7 +4,7 @@
  * All rights reserved.
  */
 
-import type { BookStatistic } from '#lib/components/statistics/statistics-types';
+import type { BookStatistic } from '#lib/data/legacy-statistics';
 import type { BooksDbStatistic } from '#lib/data/database/books-db/versions/books-db';
 
 export function getDate(referenceDateString: string, startOfDay = 0) {

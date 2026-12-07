@@ -74,7 +74,6 @@
     customReadingPointRange: Range | undefined;
     showCustomReadingPoint: boolean;
     onBookmark: () => void;
-    onTrackerPause: () => void;
   }
 
   let {
@@ -119,8 +118,7 @@
     customReadingPointScrollOffset = $bindable(),
     customReadingPointRange = $bindable(),
     showCustomReadingPoint = $bindable(),
-    onBookmark,
-    onTrackerPause
+    onBookmark
   }: Props = $props();
 
   let showBlurMessage = $state(false);
@@ -310,7 +308,6 @@
       bind:customReadingPointScrollOffset
       onContentChange={(content) => contentEl$.next(content)}
       {onBookmark}
-      {onTrackerPause}
     />
   {:else}
     <BookReaderPaginated
@@ -348,7 +345,6 @@
       bind:showCustomReadingPoint
       onContentChange={(content) => contentEl$.next(content)}
       {onBookmark}
-      {onTrackerPause}
     />
   {/if}
 </div>

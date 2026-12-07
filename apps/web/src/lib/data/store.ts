@@ -12,24 +12,18 @@ import {
 import {
   ReadingGoalFrequency,
   TrackerAutoPause,
-  TrackerSkipThresholdAction
-} from '#lib/components/book-reader/book-reading-tracker/book-reading-tracker';
-import { HeatmapDataAggregration } from '#lib/components/statistics/statistics-heatmap/statistics-heatmap';
-import {
+  TrackerSkipThresholdAction,
+  HeatmapDataAggregration,
   StatisticsRangeTemplate,
   StatisticsTab,
   type BookStatistic,
   StatisticsReadingDataAggregationMode
-} from '#lib/components/statistics/statistics-types';
+} from '#lib/data/legacy-statistics';
 import { BlurMode } from '#lib/data/blur-mode';
 import { LocalFont, type UserFont } from '#lib/data/fonts';
 import { MergeMode } from '#lib/data/merge-mode';
 import type { ReadingGoal } from '#lib/data/reading-goal';
 import { SortDirection, type SortOption } from '#lib/data/sort-types';
-import {
-  StatisticsTabAvailableKeybind,
-  type StatisticsTabKeybindMap
-} from '#lib/data/statistics-tab-keybind';
 import {
   InternalStorageSources,
   StorageDataType,
@@ -445,18 +439,7 @@ export const bookReaderKeybindMap$ = writableSubject<BookReaderKeybindMap>({
   KeyM: BookReaderAvailableKeybind.NEXT_CHAPTER,
   m: BookReaderAvailableKeybind.NEXT_CHAPTER,
   KeyT: BookReaderAvailableKeybind.SET_READING_POINT,
-  t: BookReaderAvailableKeybind.SET_READING_POINT,
-  KeyP: BookReaderAvailableKeybind.TOGGLE_TRACKING,
-  p: BookReaderAvailableKeybind.TOGGLE_TRACKING,
-  KeyF: BookReaderAvailableKeybind.TOGGLE_TRACKING_FREEZE,
-  f: BookReaderAvailableKeybind.TOGGLE_TRACKING_FREEZE
-});
-
-export const statisticsTabKeybindMap$ = writableSubject<StatisticsTabKeybindMap>({
-  KeyT: StatisticsTabAvailableKeybind.RANGE_TEMPLATE_TOGGLE,
-  t: StatisticsTabAvailableKeybind.RANGE_TEMPLATE_TOGGLE,
-  KeyA: StatisticsTabAvailableKeybind.AGGREGRATION_TOGGLE,
-  a: StatisticsTabAvailableKeybind.AGGREGRATION_TOGGLE
+  t: BookReaderAvailableKeybind.SET_READING_POINT
 });
 
 export const readerImageGalleryKeybindMap$ = writableSubject<ReaderImageGalleryKeybindMap>({

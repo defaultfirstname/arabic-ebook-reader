@@ -13,10 +13,6 @@ import {
   BookReaderAvailableKeybind,
   type BookReaderKeybindMap
 } from '#lib/data/book-reader-keybind';
-import {
-  StatisticsTabAvailableKeybind,
-  type StatisticsTabKeybindMap
-} from '#lib/data/statistics-tab-keybind';
 
 export function onKeydownReader(
   ev: KeyboardEvent,
@@ -27,9 +23,7 @@ export function onKeydownReader(
   autoScroller: AutoScroller | undefined,
   pageManager: PageManager | undefined,
   changeChapter: (offset: number) => void,
-  handleSetCustomReadingPoint: () => void,
-  toggleTracker: () => void,
-  freezeTrackerPosition: () => void
+  handleSetCustomReadingPoint: () => void
 ) {
   const action = bookReaderKeybindMap[ev.code || ev.key?.toLowerCase()];
 
@@ -64,32 +58,6 @@ export function onKeydownReader(
       return true;
     case BookReaderAvailableKeybind.SET_READING_POINT:
       handleSetCustomReadingPoint();
-      return true;
-    case BookReaderAvailableKeybind.TOGGLE_TRACKING:
-      toggleTracker();
-      return true;
-    case BookReaderAvailableKeybind.TOGGLE_TRACKING_FREEZE:
-      freezeTrackerPosition();
-      return true;
-    default:
-      return false;
-  }
-}
-
-export function onKeyUpStatisticsTab(
-  ev: KeyboardEvent,
-  statisticsTabKeybindMap: StatisticsTabKeybindMap,
-  toggleStatisticsRangeTemplate: () => void,
-  toggleAggregationMode: () => void
-) {
-  const action = statisticsTabKeybindMap[ev.code || ev.key?.toLowerCase()];
-
-  switch (action) {
-    case StatisticsTabAvailableKeybind.RANGE_TEMPLATE_TOGGLE:
-      toggleStatisticsRangeTemplate();
-      return true;
-    case StatisticsTabAvailableKeybind.AGGREGRATION_TOGGLE:
-      toggleAggregationMode();
       return true;
     default:
       return false;

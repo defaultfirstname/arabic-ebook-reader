@@ -296,7 +296,7 @@ test('imports mixed books, saves PDF layout and page, and reopens offline', asyn
   await expect(page.getByTitle('Delete Statistics for selected Books')).toHaveCount(0);
   await text.click();
   await expect(page.getByTitle('Open Export Menu')).toBeVisible();
-  await expect(page.getByTitle('Delete Statistics for selected Books')).toBeVisible();
+  await expect(page.getByTitle('Delete Statistics for selected Books')).toHaveCount(0);
   await page.getByTitle('Open Export Menu').click();
   await page.getByRole('checkbox', { name: 'Book Data', exact: true }).check();
   const download = page.waitForEvent('download');
