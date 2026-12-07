@@ -72,14 +72,10 @@
     horizontalCustomReadingPosition$,
     customReadingPointEnabled$,
     statisticsEnabled$,
-    openTrackerOnCompletion$,
-    addCharactersOnCompletion$,
     statisticsMergeMode$,
     isOnline$,
     manualBookmark$,
     customThemes$,
-    overwriteBookCompletion$,
-    startDayHoursForTracker$,
     readingGoalsMergeMode$,
     pauseTrackerOnCustomPointChange$,
     hideSpoilerImageMode$,
@@ -95,7 +91,6 @@
   } from '#lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery';
   import BookReaderImageGallery from '#lib/components/book-reader/book-reader-image-gallery/book-reader-image-gallery.svelte';
   import {
-    getDefaultStatistic,
     isTrackerMenuOpen$,
     isTrackerPaused$
   } from '#lib/components/book-reader/book-reading-tracker/book-reading-tracker';
@@ -116,15 +111,13 @@
   import {
     currentDbVersion,
     type BooksDbBookData,
-    type BooksDbBookmarkData,
-    type BooksDbStatistic
+    type BooksDbBookmarkData
   } from '#lib/data/database/books-db/versions/books-db';
   import { dialogManager } from '#lib/data/dialog-manager';
   import { pagePath } from '#lib/data/env';
   import { DB_VERSION, PAGE_CHANGE, SKIPKEYLISTENER, SYNCED } from '#lib/data/events';
   import { fullscreenManager } from '#lib/data/fullscreen-manager';
   import { logger } from '#lib/data/logger';
-  import { MergeMode } from '#lib/data/merge-mode';
   import { getStorageHandler } from '#lib/data/storage/storage-handler-factory';
   import { BaseStorageHandler } from '#lib/data/storage/handler/base-handler';
   import type { BrowserStorageHandler } from '#lib/data/storage/handler/browser-handler';
@@ -152,7 +145,6 @@
     executeReplicate$,
     type ReplicationContext
   } from '#lib/functions/replication/replication-progress';
-  import { getDateKey } from '#lib/functions/statistic-util';
   import { clickOutside } from '#lib/functions/use-click-outside';
   import { dummyFn, isMobile$ } from '#lib/functions/utils';
   import { formatBookProgress } from './format-book-progress';
@@ -260,16 +252,6 @@
 
         await localStorageHandler.updateLastRead(bookData);
         await syncDownData(externalStorageHandler, currentContext);
-
-        if (!$statisticsEnabled$) {
-          const wasNew = (
-            await database.setFirstBookRead(currentContext.title, $startDayHoursForTracker$)
-          )[1];
-
-          if (wasNew) {
-            scheduleReplication(StorageDataType.STATISTICS);
-          }
-        }
 
         bookData = await saveExternalLastRead(externalStorageHandler, bookData);
       } catch (error: any) {
@@ -572,19 +554,13 @@
       isTrackerPaused$.next(true);
     }
 
-    const diffToComplete =
-      $statisticsEnabled$ && $addCharactersOnCompletion$
-        ? Math.max(0, bookCharCount - exploredCharCount)
-        : 0;
     const wasCanceled = await new Promise((resolver) => {
       dialogManager.dialogs$.next([
         {
           component: ConfirmDialog,
           props: {
             dialogHeader: 'Complete Book',
-            dialogMessage: `Would you like to complete this Book${
-              diffToComplete ? ` and capture ${diffToComplete} characters read` : ''
-            }?`,
+            dialogMessage: 'Would you like to complete this Book?',
             resolver
           }
         }
@@ -612,72 +588,6 @@
     ]);
 
     try {
-      if (diffToComplete && trackerElm) {
-        const [hadError] = await trackerElm.processStatistics(diffToComplete);
-
-        if (hadError) {
-          throw new Error('Character Update failed');
-        }
-      }
-
-      const finishedStatistic = await database.getStatisticForCompletedBook($rawBookData$.title);
-      const todayKey = getDateKey($startDayHoursForTracker$);
-      const statisticsUntilToday = await database.getStatisticsUntilDate(
-        $rawBookData$.title,
-        todayKey
-      );
-      const todayStatistic =
-        statisticsUntilToday.find((statistic) => statistic.dateKey === todayKey) ||
-        getDefaultStatistic($rawBookData$.title, todayKey);
-      const statisticsToStore: BooksDbStatistic[] = [];
-      const lastStatisticModified = Date.now();
-
-      todayStatistic.lastStatisticModified = lastStatisticModified;
-      todayStatistic.completedBook = 1;
-      todayStatistic.completedData = {
-        ...{ dateKey: todayKey },
-        ...BaseStorageHandler.getStatisticsMetadata(
-          BaseStorageHandler.getStatisticsFileName(
-            statisticsUntilToday,
-            todayStatistic.lastStatisticModified
-          )
-        )
-      };
-
-      let updateFinishedStatistic = false;
-
-      if (!finishedStatistic) {
-        statisticsToStore.push(todayStatistic);
-      } else if (
-        $overwriteBookCompletion$ &&
-        finishedStatistic.dateKey !== todayStatistic.dateKey
-      ) {
-        delete finishedStatistic.completedBook;
-        delete finishedStatistic.completedData;
-        finishedStatistic.lastStatisticModified = lastStatisticModified;
-        statisticsToStore.push(todayStatistic, finishedStatistic);
-        updateFinishedStatistic = true;
-      } else if ($overwriteBookCompletion$) {
-        statisticsToStore.push(todayStatistic);
-      }
-
-      if (statisticsToStore.length) {
-        await database.storeStatistics(
-          $rawBookData$.title,
-          statisticsToStore,
-          ReplicationSaveBehavior.Overwrite,
-          MergeMode.LOCAL,
-          lastStatisticModified
-        );
-
-        trackerElm?.updateCompletedBook(
-          todayStatistic,
-          updateFinishedStatistic ? finishedStatistic : undefined
-        );
-
-        scheduleReplication(StorageDataType.STATISTICS);
-      }
-
       if (bookmarkManager) {
         const data = {
           ...bookmarkManager.formatBookmarkData($rawBookData$.id, customReadingPointScrollOffset),
@@ -692,23 +602,16 @@
         scheduleReplication(StorageDataType.PROGRESS);
       }
 
-      if ($statisticsEnabled$ && $openTrackerOnCompletion$) {
-        confettiWidthModifier = 36;
-        confettiMaxRuns = 0;
-        bookCompleted = window.matchMedia('(min-width: 900px)').matches;
-        isTrackerMenuOpen$.next(true);
-      } else {
-        dialogManager.dialogs$.next([]);
-        confettiWidthModifier = 0;
-        confettiMaxRuns = 3;
-        bookCompleted = true;
+      dialogManager.dialogs$.next([]);
+      confettiWidthModifier = 0;
+      confettiMaxRuns = 3;
+      bookCompleted = true;
 
-        merge(fromEvent(document, 'pointerup'), timer(10000))
-          .pipe(take(1))
-          .subscribe(() => {
-            bookCompleted = false;
-          });
-      }
+      merge(fromEvent(document, 'pointerup'), timer(10000))
+        .pipe(take(1))
+        .subscribe(() => {
+          bookCompleted = false;
+        });
     } catch ({ message }: any) {
       dialogManager.dialogs$.next([
         {
@@ -1221,14 +1124,17 @@
       }
 
       if ($statisticsEnabled$ && trackerElm) {
-        const [hadError, updated] = await trackerElm.flushUpdates(true);
+        // Tracking is optional: its save failures must not interrupt reader exit.
+        try {
+          const [hadError, updated] = await trackerElm.flushUpdates(true);
 
-        if (hadError) {
-          throw new Error('Error updating Statistics');
-        }
-
-        if (updated) {
-          scheduleReplication(StorageDataType.STATISTICS);
+          if (hadError) {
+            logger.warn('Could not save reading statistics before leaving the reader');
+          } else if (updated) {
+            scheduleReplication(StorageDataType.STATISTICS);
+          }
+        } catch (error: unknown) {
+          logger.warn('Could not save reading statistics before leaving the reader', error);
         }
       }
 
